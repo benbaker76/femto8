@@ -34,7 +34,8 @@ static inline void draw_line(int x0, int y0, int x1, int y1, int col, int fillp)
 static inline void draw_char(int n, int left, int top, int col);
 static inline void draw_rect(int x0, int y0, int x1, int y1, int col, int fillp);
 static inline void draw_rectfill(int x0, int y0, int x1, int y1, int col, int fillp);
-static inline uint8_t gfx_addr_get(int x, int y, uint8_t *memory, int location, int size);
+static inline uint8_t gfx_addr_get(int x, int y, uint8_t *memory, int size);
+static inline int gfx_addr_remap(int location);
 static inline uint8_t gfx_get(int x, int y, int location, int size);
 static inline void gfx_set(int x, int y, int location, int size, int col);
 static inline void camera_get(int *x, int *y);
@@ -434,7 +435,7 @@ static inline void draw_scaled_sprite(int sx, int sy, int sw, int sh, int dx, in
         {
             int src_x = sx + (flip_x ? (sw - 1 - (x * sw) / dw) : (x * sw) / dw);
             int src_y = sy + (flip_y ? (sh - 1 - (y * sh) / dh) : (y * sh) / dh);
-            uint8_t index = gfx_get(src_x, src_y, MEMORY_SPRITES, MEMORY_SPRITES_SIZE);
+            uint8_t index = gfx_get(src_x, src_y, MEMORY_SPRITES, MEMORY_SPRITES_SIZE + MEMORY_SPRITES_MAP_SIZE);
             uint8_t color = color_get(PALTYPE_DRAW, (int)index);
 
             if ((color & 0xf0) == 0)
@@ -454,7 +455,7 @@ static inline void draw_sprite(int n, int left, int top, bool flip_x, bool flip_
         {
             int fx = flip_x ? (SPRITE_WIDTH - x - 1) : x;
             int fy = flip_y ? (SPRITE_HEIGHT - y - 1) : y;
-            uint8_t index = gfx_get(sx + x, sy + y, MEMORY_SPRITES, MEMORY_SPRITES_SIZE);
+            uint8_t index = gfx_get(sx + x, sy + y, MEMORY_SPRITES, MEMORY_SPRITES_SIZE + MEMORY_SPRITES_MAP_SIZE);
             uint8_t color = color_get(PALTYPE_DRAW, index);
 
             if ((color & 0xf0) == 0)
@@ -486,7 +487,7 @@ static inline void draw_char(int n, int left, int top, int col)
     {
         for (int x = 0; x < 8; x++)
         {
-            uint8_t index = gfx_addr_get(sx + x, sy + y, (uint8_t *)font_map, 0, sizeof(font_map));
+            uint8_t index = gfx_addr_get(sx + x, sy + y, (uint8_t *)font_map, sizeof(font_map));
             if (index == 7)
                 pixel_set(left + x, top + y, col, 0, DRAWTYPE_DEFAULT);
         }
@@ -538,13 +539,13 @@ static inline int gfx_addr_remap(int location)
         return location;
 }
 
-static inline uint8_t gfx_addr_get(int x, int y, uint8_t *memory, int location, int size)
+static inline uint8_t gfx_addr_get(int x, int y, uint8_t *memory, int size)
 {
     if (x < 0 || y < 0 || x >= P8_WIDTH || y >= P8_HEIGHT)
         return 0;
-    int offset = location + (x >> 1) + y * 64;
 
-    if (offset < 0 || offset + 1 > size)
+    int offset = (x >> 1) + y * 64;
+    if (offset >= size)
         return 0;
 
     return IS_EVEN(x) ? memory[offset] & 0xF : memory[offset] >> 4;
@@ -554,8 +555,13 @@ static inline uint8_t gfx_get(int x, int y, int location, int size)
 {
     if (x < 0 || y < 0 || x >= P8_WIDTH || y >= P8_HEIGHT)
         return 0;
+
     location = gfx_addr_remap(location);
-    return gfx_addr_get(x, y, m_memory, location, size);
+    int offset = location + (x >> 1) + y * 64;
+    if (offset >= location + size || offset >= MEMORY_SIZE)
+        return 0;
+
+    return IS_EVEN(x) ? m_memory[offset] & 0xF : m_memory[offset] >> 4;
 }
 
 static inline void gfx_set(int x, int y, int location, int size, int col)
@@ -563,9 +569,9 @@ static inline void gfx_set(int x, int y, int location, int size, int col)
     if (x < 0 || y < 0 || x >= P8_WIDTH || y >= P8_HEIGHT)
         return;
 
-    int offset = gfx_addr_remap(location) + (x >> 1) + y * 64;
-
-    if (offset < 0 || offset + 1 > MEMORY_SIZE)
+    location = gfx_addr_remap(location);
+    int offset = location + (x >> 1) + y * 64;
+    if (offset >= location + size || offset >= MEMORY_SIZE)
         return;
 
     uint8_t rw_mask = m_memory[MEMORY_RW_MASK];

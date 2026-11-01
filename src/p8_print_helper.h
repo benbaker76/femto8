@@ -87,7 +87,7 @@ static inline bool get_font_pixel(int char_index, int x, int y, bool use_custom_
         if (char_index < 16) {
             int sx = (char_index % 16) * 8;
             int sy = (char_index / 16) * 8;
-            uint8_t index = gfx_addr_get(sx + x, sy + y, (uint8_t *)font_map, 0, sizeof(font_map));
+            uint8_t index = gfx_addr_get(sx + x, sy + y, (uint8_t *)font_map, sizeof(font_map));
             return (index == 7);
         }
         int offset = MEMORY_FONT + 128 + (char_index - 16) * 8 + y;
@@ -99,7 +99,7 @@ static inline bool get_font_pixel(int char_index, int x, int y, bool use_custom_
     } else {
         int sx = (char_index % 16) * 8;
         int sy = (char_index / 16) * 8;
-        uint8_t index = gfx_addr_get(sx + x, sy + y, (uint8_t *)font_map, 0, sizeof(font_map));
+        uint8_t index = gfx_addr_get(sx + x, sy + y, (uint8_t *)font_map, sizeof(font_map));
         return (index == 7);
     }
 }

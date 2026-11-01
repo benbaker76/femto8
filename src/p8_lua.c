@@ -705,7 +705,7 @@ int sget(lua_State *L)
     int y = lua_tointeger(L, 2);
 
     if (x >= 0 && y >= 0 && x < P8_WIDTH && y < P8_HEIGHT) {
-        lua_pushinteger(L, gfx_get(x, y, MEMORY_SPRITES, MEMORY_SPRITES_SIZE));
+        lua_pushinteger(L, gfx_get(x, y, MEMORY_SPRITES, MEMORY_SPRITES_SIZE + MEMORY_SPRITES_MAP_SIZE));
     } else {
         int default_val = (m_memory[MEMORY_MISCFLAGS] & 0x10) ? m_memory[MEMORY_SGET_DEFAULT] : 0;
         lua_pushinteger(L, default_val);
@@ -769,7 +769,7 @@ int sset(lua_State *L)
     if (lua_gettop(L) >= 3)
         pencolor_set(c);
     if (x >= 0 && y >= 0 && x < P8_WIDTH && y < P8_HEIGHT)
-        gfx_set(x, y, MEMORY_SPRITES, MEMORY_SPRITES_SIZE, c);
+        gfx_set(x, y, MEMORY_SPRITES, MEMORY_SPRITES_SIZE + MEMORY_SPRITES_MAP_SIZE, c);
 
     return 0;
 }
