@@ -453,7 +453,7 @@ void read_sfx(uint8_t *dest, int dest_length, uint8_t *src, int read_length, int
         uint8_t byte_2 = src[read_offset++];
         uint8_t byte_3 = src[read_offset++];
 
-        for (int i = 0; i < 16 && read_offset + 6 <= read_length; i++)
+        for (int i = 0; i < 16 && read_offset + 5 <= read_length; i++)
         {
             uint8_t byte_a = src[read_offset++];
             uint8_t byte_b = src[read_offset++];
