@@ -88,6 +88,7 @@ extern bool m_scancodes[NUM_SCANCODES];
 
 extern uint16_t m_buttons[PLAYER_COUNT];
 extern uint16_t m_buttonsp[PLAYER_COUNT];
+extern uint16_t m_buttons_suppressed[PLAYER_COUNT];
 
 bool p8_get_next_keypress(unsigned *scancode, uint8_t *keychar, unsigned *mod);
 bool p8_get_next_mouse_click(int *x, int *y, int *button, unsigned *mod);

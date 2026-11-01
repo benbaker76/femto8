@@ -47,6 +47,7 @@ bool m_scancodes[NUM_SCANCODES];
 
 uint16_t m_buttons[PLAYER_COUNT];
 uint16_t m_buttonsp[PLAYER_COUNT];
+uint16_t m_buttons_suppressed[PLAYER_COUNT];
 static uint16_t m_button_first_repeat[PLAYER_COUNT];
 static unsigned m_button_down_time[PLAYER_COUNT][BUTTON_INTERNAL_COUNT];
 #ifdef SDL
@@ -59,11 +60,23 @@ static bool m_prev_pointer_lock;
 static void update_buttons(int index, int button, bool state)
 {
     uint16_t mask = m_buttons[index];
+    // If button is being pressed and it's suppressed, don't set it
+    if (state && (m_buttons_suppressed[index] & (1 << button))) {
+        // Button is suppressed, don't set it
+        return;
+    }
     mask = state ? mask | (1 << button) : mask & ~(1 << button);
     m_buttons[index] = mask;
     m_memory[MEMORY_BUTTON_STATE + index] = mask & 0xff;
     if (state)
         m_buttons_latch[index] |= (1 << button);
+    else {
+        // Button was released, check if it was suppressed
+        if (m_buttons_suppressed[index] & (1 << button)) {
+            // Button was suppressed and is now released, clear suppression
+            m_buttons_suppressed[index] &= ~(1 << button);
+        }
+    }
 }
 #endif
 
@@ -222,6 +235,8 @@ void p8_pump_events(void)
 void p8_reset_input()
 {
     for (unsigned p=0;p<2;++p) {
+        m_buttons_suppressed[p] |= m_buttons[p];
+        m_buttons[p] = 0;
         for (unsigned i=0;i<BUTTON_INTERNAL_COUNT;++i) {
             m_button_down_time[p][i] = UINT_MAX;
         }
@@ -451,7 +466,12 @@ void p8_update_input()
     if (gamepad & BUTTON_2)
         mask |= BUTTON_MASK_ACTION2;
 
-    m_buttons[0] = mask;
+    // Apply suppression: clear any bits that are in m_buttons_suppressed
+    m_buttons[0] = mask & ~m_buttons_suppressed[0];
+
+    // Track which suppressed buttons are now released
+    uint16_t released_suppressed = m_buttons_suppressed[0] & ~mask;
+    m_buttons_suppressed[0] &= ~released_suppressed;
 #endif
 
     uint8_t delay = m_memory[MEMORY_AUTO_REPEAT_DELAY];
