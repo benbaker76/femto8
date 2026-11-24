@@ -604,7 +604,8 @@ static int parse_p8_ram(const char *file_name, uint8_t *buffer, int size, uint8_
             if (label_image) {
                 const char *hex_chars = "0123456789abcdefghijklmnopqrstuv";
                 int x = 0;
-                for (int i = 0; i < line_length - 1 && x < 128; i++) {
+                // Stop at the end of the 128x128 label buffer
+                for (int i = 0; i < line_length - 1 && x < 128 && write_offset < 128; i++) {
                     char c = line[i];
                     const char *pos = strchr(hex_chars, c);
                     if (pos) {
