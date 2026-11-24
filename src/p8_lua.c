@@ -844,8 +844,8 @@ int tline(lua_State *L)
     int map_width = m_memory[MEMORY_MAP_WIDTH];
     if (map_width == 0) map_width = 256;
 
-    int sprite_base = m_memory[MEMORY_SPRITE_PHYS] << 8;
-    int screen_base = m_memory[MEMORY_SCREEN_PHYS] << 8;
+    int sprite_base = gfx_addr_remap(MEMORY_SPRITES);
+    int screen_base = gfx_addr_remap(MEMORY_SCREEN);
 
     int offset_x = m_memory[MEMORY_TLINE_OFFSET_X] * 8;
     int offset_y = m_memory[MEMORY_TLINE_OFFSET_Y] * 8;
