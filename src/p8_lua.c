@@ -1007,7 +1007,7 @@ int btnp(lua_State *L)
     // mask
     else
     {
-        lua_pushinteger(L, (m_buttonsp[0] & 0xff) | ((m_buttons[1] & 0xff) << 8));
+        lua_pushinteger(L, (m_buttonsp[0] & 0xff) | ((m_buttonsp[1] & 0xff) << 8));
     }
 
     return 1;
