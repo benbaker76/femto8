@@ -316,7 +316,7 @@ static void draw_control(const p8_dialog_t *dialog, int control_idx, int x, int 
 
                 int old_clip_x, old_clip_y, old_clip_w, old_clip_h;
                 overlay_clip_get(&old_clip_x, &old_clip_y, &old_clip_w, &old_clip_h);
-                overlay_clip_intersect(text_left, text_y, text_right, text_y + GLYPH_HEIGHT - 1);
+                overlay_clip_intersect(text_left, text_y, text_right - text_left + 1, GLYPH_HEIGHT);
 
                 // Draw each character with proper background handling
                 for (int col = 0; col <= len; col++) {
