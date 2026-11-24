@@ -558,28 +558,13 @@ static int pico8_foreach(lua_State *L)
     return 0;
 }
 
-// mapdraw(...) - Calls map with unpacked args
+// mapdraw(...) - Old name for map(): call map with the same arguments
 static int pico8_mapdraw(lua_State *L)
 {
     int nargs = lua_gettop(L);
-    if (nargs > 0) {
-        // Create table from arguments
-        lua_newtable(L);
-        for (int i = 1; i <= nargs; i++) {
-            lua_pushvalue(L, i);
-            lua_pushinteger(L, i);
-            lua_insert(L, -2);
-            lua_settable(L, -3);
-        }
-
-        // Call map with the table
-        lua_getglobal(L, "map");
-        lua_pushvalue(L, -2);
-        lua_call(L, 1, 0);
-    } else {
-        lua_getglobal(L, "map");
-        lua_call(L, 0, 0);
-    }
+    lua_getglobal(L, "map");
+    lua_insert(L, 1);
+    lua_call(L, nargs, 0);
     return 0;
 }
 
