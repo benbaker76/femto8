@@ -1306,10 +1306,11 @@ int peek(lua_State *L)
 
     luaL_checkstack(L, n, "too many values");
 
-    for (unsigned i=0;i<n && addr+i+1 <= MEMORY_SIZE;++i)
+    unsigned i;
+    for (i=0;i<n && addr+i+1 <= MEMORY_SIZE;++i)
         lua_pushinteger(L, m_memory[addr+i]);
 
-    return n;
+    return i;
 }
 
 // peek2(addr, [n])
@@ -1322,10 +1323,11 @@ int peek2(lua_State *L)
 
     luaL_checkstack(L, n, "too many values");
 
-    for (unsigned i=0;i<n && addr+i*2+2 <= MEMORY_SIZE;++i)
+    unsigned i;
+    for (i=0;i<n && addr+i*2+2 <= MEMORY_SIZE;++i)
         lua_pushinteger(L, (m_memory[addr + i*2 + 1] << 8) | (m_memory[addr + i*2]));
 
-    return n;
+    return i;
 }
 
 // peek4(addr, [n])
@@ -1338,10 +1340,11 @@ int peek4(lua_State *L)
 
     luaL_checkstack(L, n, "too many values");
 
-    for (unsigned i=0;i<n && addr+i*4+4 <= MEMORY_SIZE;++i)
+    unsigned i;
+    for (i=0;i<n && addr+i*4+4 <= MEMORY_SIZE;++i)
         lua_pushnumber(L, fix32_from_bits((m_memory[addr + i*4 + 3] << 24) | (m_memory[addr + i*4 + 2] << 16) | (m_memory[addr + i*4 + 1] << 8) | m_memory[addr + i*4]));
 
-    return n;
+    return i;
 }
 
 // poke(addr, val1, ...)
