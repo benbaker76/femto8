@@ -1640,7 +1640,7 @@ int sub(lua_State *L)
 // time()
 int _time(lua_State *L)
 {
-    lua_pushnumber(L, fix32_from_double((double)m_frames / (double)m_fps));
+    lua_pushnumber(L, fix32_from_double((double)m_frames / (double)MAX(m_fps, 1)));
 
     return 1;
 }
@@ -1866,7 +1866,7 @@ int lua_stat(lua_State *L)
     case STAT_CPU_USAGE:
     case STAT_SYSTEM_CPU_USAGE: {
         unsigned elapsed_time = p8_elapsed_time();
-        const unsigned target_frame_time = 1000 / m_fps;
+        const unsigned target_frame_time = 1000 / MAX(m_fps, 1);
         float f = (float)elapsed_time / (float)target_frame_time;
         lua_pushnumber(L, fix32_from_double(f));
         break;
