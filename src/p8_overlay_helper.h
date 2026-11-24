@@ -72,6 +72,8 @@ static inline void overlay_draw_hline(int x0, int x1, int y, int col)
 
     if (x0 < overlay_clip_x0) x0 = overlay_clip_x0;
     if (x1 >= overlay_clip_x1) x1 = overlay_clip_x1 - 1;
+    if (x0 > x1)
+        return;  // entirely outside the clip rect
 
     uint8_t *dest = m_overlay_memory + ((x0 >> 1) + y * 64);
 
@@ -145,6 +147,8 @@ static inline void overlay_draw_rectfill(int x0, int y0, int x1, int y1, int col
     if (y0 < overlay_clip_y0) y0 = overlay_clip_y0;
     if (x1 >= overlay_clip_x1) x1 = overlay_clip_x1 - 1;
     if (y1 >= overlay_clip_y1) y1 = overlay_clip_y1 - 1;
+    if (x0 > x1 || y0 > y1)
+        return;  // entirely outside the clip rect
 
     if (x0 & 1) {
         uint8_t *dest = m_overlay_memory + ((x0 >> 1) + y0 * 64);
