@@ -586,7 +586,8 @@ static inline void draw_text(const char *str, unsigned str_len, int x, int y, in
                     x -= last_advance;
                     break;
                 case 9: // "\t"
-                    x = ((x / tab_width) + 1) * tab_width;
+                    if (tab_width > 0)
+                        x = ((x / tab_width) + 1) * tab_width;
                     break;
                 case 0xa: // "\n"
                     x = left_margin;
