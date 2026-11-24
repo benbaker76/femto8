@@ -331,8 +331,8 @@ int line(lua_State *L)
                 pencolor_set(col);
         } else {
             valid = !m_memory[MEMORY_LINE_VALID];
-            x0 = m_memory[MEMORY_LINE_X] | (m_memory[MEMORY_LINE_X + 1] << 8);
-            y0 = m_memory[MEMORY_LINE_Y] | (m_memory[MEMORY_LINE_Y + 1] << 8);
+            x0 = (int16_t)(m_memory[MEMORY_LINE_X] | (m_memory[MEMORY_LINE_X + 1] << 8));
+            y0 = (int16_t)(m_memory[MEMORY_LINE_Y] | (m_memory[MEMORY_LINE_Y + 1] << 8));
             x1 = lua_tointeger(L, 1);
             y1 = lua_tointeger(L, 2);
             col = lua_gettop(L) >= 3 ? lua_tointeger(L, 3) : pencolor_get();
