@@ -257,8 +257,8 @@ static inline void draw_ovalfill_mask(int xc, int yc, int xr, int yr, int col, i
         int clip_x0, clip_y0, clip_x1, clip_y1;
         clip_get(&clip_x0, &clip_y0, &clip_x1, &clip_y1);
 
-        for (int y = clip_y0+cx; y < clip_y1+cy; y++) {
-            for (int x = clip_x0+cx; x < clip_x1+cy; x++) {
+        for (int y = clip_y0+cy; y < clip_y1+cy; y++) {
+            for (int x = clip_x0+cx; x < clip_x1+cx; x++) {
                 if (!point_in_oval(x, y, xc, yc, xr, yr))
                     pixel_set(x, y, col, fillp, DRAWTYPE_GRAPHIC);
             }
@@ -320,8 +320,8 @@ static inline void draw_rectfill(int x0, int y0, int x1, int y1, int col, int fi
         int clip_x0, clip_y0, clip_x1, clip_y1;
         clip_get(&clip_x0, &clip_y0, &clip_x1, &clip_y1);
 
-        for (int y = clip_y0+cx; y < clip_y1+cy; y++) {
-            for (int x = clip_x0+cx; x < clip_x1+cy; x++) {
+        for (int y = clip_y0+cy; y < clip_y1+cy; y++) {
+            for (int x = clip_x0+cx; x < clip_x1+cx; x++) {
                 if (!point_in_rect(x, y, x0, y0, x1, y1))
                     pixel_set(x, y, col, fillp, DRAWTYPE_GRAPHIC);
             }

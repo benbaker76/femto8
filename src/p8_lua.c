@@ -678,8 +678,8 @@ int rrectfill(lua_State *L)
         int clip_x0, clip_y0, clip_x1, clip_y1;
         clip_get(&clip_x0, &clip_y0, &clip_x1, &clip_y1);
 
-        for (int y = clip_y0+cx; y < clip_y1+cy; y++) {
-            for (int x = clip_x0+cx; x < clip_x1+cy; x++) {
+        for (int y = clip_y0+cy; y < clip_y1+cy; y++) {
+            for (int x = clip_x0+cx; x < clip_x1+cx; x++) {
                 if (!point_in_round_rect(x, y, left, top, right, bottom, r))
                     pixel_set(x, y, col, fillp, DRAWTYPE_GRAPHIC);
             }
