@@ -1044,7 +1044,8 @@ int sfx(lua_State *L)
     int n = lua_to_or_default(L, integer, 1, 0);
     int channel = lua_to_or_default(L, integer, 2, -1);
     int offset = lua_to_or_default(L, integer, 3, 0);
-    int length = lua_to_or_default(L, integer, 4, 32 - offset);
+    /* No length means no limit, so looping SFX keep looping */
+    int length = lua_to_or_default(L, integer, 4, 0);
 
     audio_sound(n, channel, offset, length);
 #endif

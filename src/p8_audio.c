@@ -203,14 +203,15 @@ void audio_close()
 #endif
 }
 
-void audio_sound(int32_t index, int32_t channel, uint32_t start, uint32_t end)
+void audio_sound(int32_t index, int32_t channel, uint32_t start, uint32_t length)
 {
     soundcommand_t sound_command;
     sound_command.sound_mode = SOUNDMODE_SOUND;
     sound_command.sound.index = index;
     sound_command.sound.channel = channel;
     sound_command.sound.start = start;
-    sound_command.sound.end = end;
+    /* Length 0 means no limit: play to the end of the SFX */
+    sound_command.sound.end = length ? start + length : 32;
 
     pthread_mutex_lock(&m_sound_queue_mutex);
     queue_add_back(&m_sound_queue, &sound_command);
