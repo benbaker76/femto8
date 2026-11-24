@@ -2763,14 +2763,20 @@ void lua_get_error(const char **err_type, char *err, int err_size, const char **
     if (lua_gettop(L) > 0 && lua_isstring(L, -1)) {
         const char *err_msg = lua_tostring(L, -1);
         if (err_msg) {
+            // Work on a copy: the Lua string must not be modified in place.
+            char msg_copy[256];
             const char *colon = strrchr(err_msg, ':');
-            if (colon)
-                err_msg = colon + 2;
-            const char *near_kw = strstr(err_msg, " near ");
+            if (colon) {
+                err_msg = colon + 1;
+                if (*err_msg == ' ')
+                    err_msg++;
+            }
+            strtcpy(msg_copy, err_msg, sizeof(msg_copy));
+            char *near_kw = strstr(msg_copy, " near ");
             if (near_kw)
-                *(char *)near_kw = '\0';
-            if (strstr(err_msg, "syntax error") == NULL)
-                strtcpy(err, err_msg, err_size);
+                *near_kw = '\0';
+            if (strstr(msg_copy, "syntax error") == NULL)
+                strtcpy(err, msg_copy, err_size);
         }
 
         if (lineno) {
