@@ -240,7 +240,7 @@ void p8_reset_input()
         for (unsigned i=0;i<BUTTON_INTERNAL_COUNT;++i) {
             m_button_down_time[p][i] = UINT_MAX;
         }
-        m_button_first_repeat[p] = 1;
+        m_button_first_repeat[p] = 0;
     }
     // Reset key queue
     m_key_queue_read_index = 0;
