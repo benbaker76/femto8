@@ -228,12 +228,12 @@ int cursor(lua_State *L)
 int fget(lua_State *L)
 {
     int n = lua_tointeger(L, 1);
-    uint8_t flags = m_memory[MEMORY_SPRITEFLAGS + n];
+    uint8_t flags = (n >= 0 && n <= 255) ? m_memory[MEMORY_SPRITEFLAGS + n] : 0;
 
     if (lua_gettop(L) == 2)
     {
         int f = lua_tointeger(L, 2);
-        lua_pushboolean(L, (flags & (1 << f)) != 0);
+        lua_pushboolean(L, f >= 0 && f <= 7 && (flags & (1 << f)) != 0);
     }
     else
     {
