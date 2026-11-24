@@ -569,13 +569,14 @@ static inline void gfx_set(int x, int y, int location, int size, int col)
     if (x < 0 || y < 0 || x >= P8_WIDTH || y >= P8_HEIGHT)
         return;
 
+    bool is_screen = (location == MEMORY_SCREEN);
     location = gfx_addr_remap(location);
     int offset = location + (x >> 1) + y * 64;
     if (offset >= location + size || offset >= MEMORY_SIZE)
         return;
 
     uint8_t rw_mask = m_memory[MEMORY_RW_MASK];
-    if (location == MEMORY_SCREEN && rw_mask != 0xff) {
+    if (is_screen && rw_mask != 0xff) {
         uint8_t write_mask = rw_mask & 0xf;
         uint8_t read_mask = (rw_mask >> 4) & 0xf;
         uint8_t dst = IS_EVEN(x) ? m_memory[offset] & 0xf : m_memory[offset] >> 4;
