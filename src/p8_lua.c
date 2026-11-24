@@ -1441,6 +1441,7 @@ int reload(lua_State *L)
             lua_pushinteger(L, 0);
             return 1;
         }
+        memset(m_temp_cart_memory, 0, CART_MEMORY_SIZE);
         int ret = parse_cart_file(resolved_path, m_temp_cart_memory, m_file_buffer, m_decompression_buffer, NULL, NULL);
         p8_show_io_icon(false);
         if (ret < 0) {
