@@ -1547,6 +1547,11 @@ int dget(lua_State *L)
 {
     unsigned index = lua_tounsigned(L, 1);
 
+    if (index >= MEMORY_CARTDATA_SIZE / 4) {
+        lua_pushinteger(L, 0);
+        return 1;
+    }
+
     lua_pushnumber(L, fix32_from_bits((m_memory[MEMORY_CARTDATA + index*4 + 3] << 24) | (m_memory[MEMORY_CARTDATA + index*4 + 2] << 16) | (m_memory[MEMORY_CARTDATA + index*4 + 1] << 8) | m_memory[MEMORY_CARTDATA + index*4]));
 
     return 1;
