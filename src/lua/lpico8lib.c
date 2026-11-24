@@ -317,7 +317,7 @@ static int pico8_ord(lua_State *l) {
     if ((size_t)(n + count) > len)
         count = (int)(len - (size_t)n);
     /* min stack is only 20. This could be a much longer string */
-    lua_checkstack(l, count);
+    luaL_checkstack(l, count, "too many values");
     for (i = 0; i < count; ++i)
         lua_pushnumber(l, fix32_from_int((int)(uint8_t)s[n + i]));
     return count;
