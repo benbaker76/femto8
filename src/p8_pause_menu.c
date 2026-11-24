@@ -110,8 +110,9 @@ void p8_show_pause_menu(void)
     p8_update_input();
 
     // Build dynamic controls array:
-    // "continue" + up to 5 custom items + "restart" + "show version" + "controls" + "quit"
-    p8_dialog_control_t pause_controls[5 + MAX_CUSTOM_MENUITEMS];
+    // "continue" + up to 5 custom items + "restart" + "show version" + "controls"
+    // + "options" + "snap as label" + "quit"
+    p8_dialog_control_t pause_controls[7 + MAX_CUSTOM_MENUITEMS];
     int num_controls = 0;
 
     pause_controls[num_controls++] = (p8_dialog_control_t)DIALOG_MENUITEM("continue", 0);
