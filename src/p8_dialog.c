@@ -665,7 +665,9 @@ static void insert_text(p8_inputbox_t *inputbox, const char *text, int len, int 
 {
     if (len <= 0) return;
 
-    len = MIN(inputbox->buffer_size - *text_len, len);
+    /* Leave room for the NUL terminator */
+    len = MIN(inputbox->buffer_size - 1 - *text_len, len);
+    if (len <= 0) return;
 
     /* Shift characters after cursor to make room */
     memmove(inputbox->buffer + inputbox->cursor_pos + len, inputbox->buffer + inputbox->cursor_pos, *text_len + 1 - inputbox->cursor_pos);
