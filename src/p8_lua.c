@@ -2549,8 +2549,11 @@ int lua_load_api()
 
     lua_setpico8memory(L, m_memory);
 
-    // Set debug hook to pump events every ~3000 instructions
-    lua_sethook(L, lua_event_pump_hook, LUA_MASKCOUNT, 3000);
+    // Set a count hook to pump events. The VM only counts loop iterations
+    // (backward jumps) and function calls/returns, not every instruction
+    // (see checkhooks in lvm.c), so this is roughly every few thousand
+    // instructions.
+    lua_sethook(L, lua_event_pump_hook, LUA_MASKCOUNT, 1000);
 
     return 0;
 }
