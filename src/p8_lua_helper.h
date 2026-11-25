@@ -60,13 +60,34 @@ static inline int scroll_newline(int y);
 static inline void left_margin_set(int x);
 static inline int left_margin_get(void);
 
+// Fill pixels x0..x1 (inclusive, 0 <= x0 <= x1 < P8_WIDTH) of one screen row
+// with colour c (0-15), ignoring fill patterns and the read/write mask.
+static inline void fill_span(uint8_t *row, int x0, int x1, uint8_t c)
+{
+    if (x0 & 1) {
+        row[x0 >> 1] = (c << 4) | (row[x0 >> 1] & 0x0f);
+        if (++x0 > x1)
+            return;
+    }
+    if (!(x1 & 1)) {
+        row[x1 >> 1] = (row[x1 >> 1] & 0xf0) | c;
+        if (--x1 < x0)
+            return;
+    }
+    memset(row + (x0 >> 1), c * 0x11, (x1 - x0 + 1) >> 1);
+}
+
 static inline void clear_screen(int color)
 {
     color = color_get(PALTYPE_DRAW, color);
 
-    for (int y = 0; y < P8_HEIGHT; y++)
-        for (int x = 0; x < P8_WIDTH; x++)
-            gfx_set(x, y, MEMORY_SCREEN, MEMORY_SCREEN_SIZE, color);
+    if (m_memory[MEMORY_RW_MASK] == 0xff) {
+        memset(&m_memory[gfx_addr_remap(MEMORY_SCREEN)], (color & 0xf) * 0x11, MEMORY_SCREEN_SIZE);
+    } else {
+        for (int y = 0; y < P8_HEIGHT; y++)
+            for (int x = 0; x < P8_WIDTH; x++)
+                gfx_set(x, y, MEMORY_SCREEN, MEMORY_SCREEN_SIZE, color);
+    }
 
     clip_set(0, 0, P8_WIDTH, P8_HEIGHT);
     cursor_set(0, 0, -1);
@@ -213,20 +234,8 @@ static inline void draw_hline(int x0, int y, int x1, int col, int fillp)
 
         if (x0 > x1) return;  // entirely off-screen after clipping
 
-        int base_screen_offset = gfx_addr_remap(MEMORY_SCREEN);
-        int screen_offset = base_screen_offset + (x0 >> 1) + y * 64;
-        int c = color_get(PALTYPE_DRAW, col);
-        if (!IS_EVEN(x0)) {
-            m_memory[screen_offset] = (c << 4) | (m_memory[screen_offset] & 0xF);
-            x0++;
-            screen_offset += 1;
-        }
-        for (int x=x0;x<=x1-1;x+=2) {
-            m_memory[screen_offset] = (c << 4) | (c & 0xF);
-            screen_offset += 1;
-        }
-        if (IS_EVEN(x1))
-            m_memory[screen_offset] = (m_memory[screen_offset] & 0xF0) | (c & 0xF);
+        uint8_t *row = &m_memory[gfx_addr_remap(MEMORY_SCREEN) + y * 64];
+        fill_span(row, x0, x1, color_get(PALTYPE_DRAW, col) & 0xf);
         return;
     }
 
@@ -378,31 +387,10 @@ static inline void draw_rectfill(int x0, int y0, int x1, int y1, int col, int fi
 
         if (x0 > x1 || y0 > y1) return;  // entirely off-screen after clipping
 
-        int base_screen_offset = gfx_addr_remap(MEMORY_SCREEN);
-        int c = color_get(PALTYPE_DRAW, col);
-        if (!IS_EVEN(x0)) {
-            int screen_offset = base_screen_offset + (x0 >> 1) + y0 * 64;
-            for(int y=y0;y<=y1;y++) {
-                m_memory[screen_offset] = (c << 4) | (m_memory[screen_offset] & 0xF);
-                screen_offset += 64;
-            }
-            x0++;
-        }
-        if (IS_EVEN(x1)) {
-            int screen_offset = base_screen_offset + (x1 >> 1) + y0 * 64;
-            for(int y=y0;y<=y1;y++) {
-                m_memory[screen_offset] = (m_memory[screen_offset] & 0xF0) | (c & 0xF);
-                screen_offset += 64;
-            }
-            x1--;
-        }
-        for (int x=x0;x<=x1;x+=2) {
-            int screen_offset = base_screen_offset + (x >> 1) + y0 * 64;
-            for(int y=y0;y<=y1;y++) {
-                m_memory[screen_offset] = (c & 0xF) | (c << 4);
-                screen_offset += 64;
-            }
-        }
+        uint8_t *row = &m_memory[gfx_addr_remap(MEMORY_SCREEN) + y0 * 64];
+        uint8_t c = color_get(PALTYPE_DRAW, col) & 0xf;
+        for (int y = y0; y <= y1; y++, row += 64)
+            fill_span(row, x0, x1, c);
         return;
     }
 
