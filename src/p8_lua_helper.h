@@ -711,39 +711,33 @@ static inline void draw_sprite(int n, int left, int top, bool flip_x, bool flip_
     if (sy >= P8_HEIGHT)
         return;
 
-    bool fillp_sprites = (m_memory[MEMORY_FILLP_ATTR] & 2) != 0;
-    if (!fillp_sprites && m_memory[MEMORY_RW_MASK] == 0xff) {
-        int cx, cy;
-        camera_get(&cx, &cy);
-        int dx = left - cx;
-        int dy = top - cy;
-        int x0, y0, x1, y1;
-        clip_get(&x0, &y0, &x1, &y1);
-        if (dx >= x0 && dy >= y0 && (dx + SPRITE_WIDTH) <= x1 && (dy + SPRITE_HEIGHT) <= y1 &&
-            dx >= 0 && dy >= 0 && dx + SPRITE_WIDTH <= P8_WIDTH && dy + SPRITE_HEIGHT <= P8_HEIGHT) {
-            // Optimized version for common case: no fillp, no rw mask, fully on screen
-            int base_sprite_offset = gfx_addr_remap(MEMORY_SPRITES);
-            int base_screen_offset = gfx_addr_remap(MEMORY_SCREEN);
-            for (int x = 0; x < SPRITE_WIDTH; x++)
+    plain_ctx_t p;
+    if (plain_ctx_init(&p, 0, DRAWTYPE_SPRITE)) {
+        // No sprite fill pattern or read/write mask: copy the visible part
+        // of the sprite row by row.
+        int dx = left - p.cx;
+        int dy = top - p.cy;
+        int tx0 = MAX(p.x0 - dx, 0), tx1 = MIN(p.x1 - dx, SPRITE_WIDTH);
+        int ty0 = MAX(p.y0 - dy, 0), ty1 = MIN(p.y1 - dy, SPRITE_HEIGHT);
+        const uint8_t *pal = &m_memory[MEMORY_PALETTES + PALTYPE_DRAW * 16];
+        const uint8_t *sheet = &m_memory[gfx_addr_remap(MEMORY_SPRITES)];
+        for (int ty = ty0; ty < ty1; ty++)
+        {
+            const uint8_t *src = &sheet[(sy + (flip_y ? SPRITE_HEIGHT - 1 - ty : ty)) * 64];
+            uint8_t *dst = &p.screen[(dy + ty) * 64];
+            for (int tx = tx0; tx < tx1; tx++)
             {
-                int fx = flip_x ? (SPRITE_WIDTH - x - 1) : x;
-                int fy = flip_y ? (SPRITE_HEIGHT - 1) : 0;
-                bool screen_even = IS_EVEN(dx + fx);
-                int screen_offset = base_screen_offset + ((dx + fx) >> 1) + (dy + fy) * 64;
-                bool sprite_even = IS_EVEN(sx + x);
-                int sprite_offset = base_sprite_offset + ((sx + x) >> 1) + sy * 64;
-                for (int y = 0; y < SPRITE_HEIGHT; y++)
-                {
-                    uint8_t index = sprite_even ? m_memory[sprite_offset] & 0xF : m_memory[sprite_offset] >> 4;
-                    uint8_t color = color_get(PALTYPE_DRAW, index);
-                    if ((color & 0xf0) == 0)
-                        m_memory[screen_offset] = screen_even ? (m_memory[screen_offset] & 0xF0) | (color & 0xF) : (color << 4) | (m_memory[screen_offset] & 0xF);
-                    screen_offset += flip_y ? -64 : 64;
-                    sprite_offset += 64;
+                int x = sx + (flip_x ? SPRITE_WIDTH - 1 - tx : tx);
+                uint8_t index = (x & 1) ? src[x >> 1] >> 4 : src[x >> 1] & 0xf;
+                uint8_t color = pal[index];
+                if ((color & 0xf0) == 0) {
+                    int px = dx + tx;
+                    uint8_t *d = &dst[px >> 1];
+                    *d = (px & 1) ? (color << 4) | (*d & 0x0f) : (*d & 0xf0) | color;
                 }
             }
-            return;
         }
+        return;
     }
 
     for (int y = 0; y < SPRITE_HEIGHT; y++)
