@@ -720,20 +720,35 @@ static inline void draw_sprite(int n, int left, int top, bool flip_x, bool flip_
         int tx0 = MAX(p.x0 - dx, 0), tx1 = MIN(p.x1 - dx, SPRITE_WIDTH);
         int ty0 = MAX(p.y0 - dy, 0), ty1 = MIN(p.y1 - dy, SPRITE_HEIGHT);
         const uint8_t *pal = &m_memory[MEMORY_PALETTES + PALTYPE_DRAW * 16];
-        const uint8_t *sheet = &m_memory[gfx_addr_remap(MEMORY_SPRITES)];
+        const uint8_t *sheet = &m_memory[gfx_addr_remap(MEMORY_SPRITES) + (sx >> 1)];
         for (int ty = ty0; ty < ty1; ty++)
         {
+            // Unpack the source row (4 bytes, low nibble first) into palette
+            // colours in destination order.
             const uint8_t *src = &sheet[(sy + (flip_y ? SPRITE_HEIGHT - 1 - ty : ty)) * 64];
-            uint8_t *dst = &p.screen[(dy + ty) * 64];
-            for (int tx = tx0; tx < tx1; tx++)
+            uint8_t row[SPRITE_WIDTH];
+            if (flip_x) {
+                for (int k = 0; k < SPRITE_WIDTH / 2; k++) {
+                    row[SPRITE_WIDTH - 1 - 2 * k] = pal[src[k] & 0xf];
+                    row[SPRITE_WIDTH - 2 - 2 * k] = pal[src[k] >> 4];
+                }
+            } else {
+                for (int k = 0; k < SPRITE_WIDTH / 2; k++) {
+                    row[2 * k] = pal[src[k] & 0xf];
+                    row[2 * k + 1] = pal[src[k] >> 4];
+                }
+            }
+            int px = dx + tx0;
+            uint8_t *d = &p.screen[(dy + ty) * 64 + (px >> 1)];
+            for (int tx = tx0; tx < tx1; tx++, px++)
             {
-                int x = sx + (flip_x ? SPRITE_WIDTH - 1 - tx : tx);
-                uint8_t index = (x & 1) ? src[x >> 1] >> 4 : src[x >> 1] & 0xf;
-                uint8_t color = pal[index];
-                if ((color & 0xf0) == 0) {
-                    int px = dx + tx;
-                    uint8_t *d = &dst[px >> 1];
-                    *d = (px & 1) ? (color << 4) | (*d & 0x0f) : (*d & 0xf0) | color;
+                uint8_t color = row[tx];
+                if (px & 1) {
+                    if ((color & 0xf0) == 0)
+                        *d = (color << 4) | (*d & 0x0f);
+                    d++;
+                } else if ((color & 0xf0) == 0) {
+                    *d = (*d & 0xf0) | color;
                 }
             }
         }
