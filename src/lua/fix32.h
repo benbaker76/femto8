@@ -46,7 +46,21 @@ static inline fix32_t fix32_sub(fix32_t a, fix32_t b) { return (fix32_t)((uint32
 static inline fix32_t fix32_neg(fix32_t a)             { return (fix32_t)(-(uint32_t)a); }
 
 static inline fix32_t fix32_mul(fix32_t a, fix32_t b) {
-    return (fix32_t)((int64_t)a * b >> 16);
+    /* Same result as (fix32_t)((int64_t)a * b >> 16), but built from four
+     * 16x16->32 multiplies, so 68000-class CPUs use MULU/MULS instead of
+     * calling __muldi3. Bits 16..47 of the product are
+     * (ah*bh << 16) + ah*bl + al*bh + (al*bl >> 16), all mod 2^32, where the
+     * signed halves ah and bh are corrected for after unsigned multiplies. */
+    uint32_t ua = (uint32_t)a, ub = (uint32_t)b;
+    uint16_t al = (uint16_t)ua, ah = (uint16_t)(ua >> 16);
+    uint16_t bl = (uint16_t)ub, bh = (uint16_t)(ub >> 16);
+    uint32_t lo = (uint32_t)al * bl;
+    uint32_t m1 = (uint32_t)ah * bl;
+    uint32_t m2 = (uint32_t)al * bh;
+    uint32_t hi = (uint16_t)(ah * bh);
+    if (a < 0) m1 -= (uint32_t)bl << 16;
+    if (b < 0) m2 -= (uint32_t)al << 16;
+    return (fix32_t)((hi << 16) + m1 + m2 + (lo >> 16));
 }
 
 static inline fix32_t fix32_div(fix32_t a, fix32_t b) {
