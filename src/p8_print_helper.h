@@ -671,7 +671,13 @@ static inline void draw_text(const char *str, unsigned str_len, int x, int y, in
                     int base_char_width = state.use_custom_font ? get_custom_font_char_width(index) : (index >= 0x80 ? state.char_w2 : state.char_w);
                     int char_width = base_char_width * (state.wide ? 2 : 1);
 
-                    bool use_styled = state.wide || state.tall || state.invert || !state.border || state.outline_enabled || state.use_custom_font || (state.char_w != GLYPH_WIDTH) || (state.char_w2 != GLYPH_WIDTH) || (state.char_h != GLYPH_HEIGHT);
+                    // draw_char() draws the whole 8x8 glyph. A wide-character
+                    // width (char_w2) of 4 has always used it. The default width
+                    // of 8 used draw_char_styled(), which draws the same pixels
+                    // (glyphs have nothing outside their 8x6 cell) unless it has
+                    // a solid background or stripes to draw.
+                    bool use_styled = state.wide || state.tall || state.invert || !state.border || state.outline_enabled || state.use_custom_font || (state.char_w != GLYPH_WIDTH) || (state.char_h != GLYPH_HEIGHT) ||
+                        (state.char_w2 != GLYPH_WIDTH && (state.char_w2 != GLYPH_WIDTH * 2 || state.solid_bg || state.stripey));
 
                     if (wrap_enabled && x + char_width > wrap_boundary) {
                         x = left_margin;
