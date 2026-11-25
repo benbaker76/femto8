@@ -68,11 +68,18 @@ static inline fix32_t fix32_div(fix32_t a, fix32_t b) {
     if (b == FIX32_ONE)
         return a;
 
-    if (b) {
-        int64_t result = (int64_t)a * 0x10000 / b;
-        int64_t abs_result = result < 0 ? -result : result;
-        if (abs_result <= (int64_t)0x7FFFFFFFU)
-            return (fix32_t)result;
+    /* The result is a * 2^16 / b truncated, saturating when it does not fit.
+     * |a| * 2^16 / |b| >= 2^31 exactly when |a| >= |b| * 2^15, and b == 0
+     * always saturates. Avoid the 64-bit division (a __divdi3 call on
+     * 68000-class CPUs) where 32 bits are enough: */
+    uint32_t ua = a < 0 ? -(uint32_t)a : (uint32_t)a;
+    uint32_t ub = b < 0 ? -(uint32_t)b : (uint32_t)b;
+    if (b != 0 && (ua >> 15) < ub) {
+        if ((b & 0xffff) == 0)
+            return a / (b >> 16);       /* a * 2^16 / (n * 2^16) == a / n */
+        if (ua < 0x8000)
+            return (a * 0x10000) / b;   /* a * 2^16 fits in 32 bits */
+        return (fix32_t)((int64_t)a * 0x10000 / b);
     }
 
     /* Return 0x8000.0001 (not 0x8000.0000) for -Inf, just like PICO-8 */
