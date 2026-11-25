@@ -60,6 +60,46 @@ static inline int scroll_newline(int y);
 static inline void left_margin_set(int x);
 static inline int left_margin_get(void);
 
+// Precomputed state for drawing many pixels in "plain" mode: no fill pattern,
+// no secondary palette and no read/write mask, so a pixel is just its draw
+// palette colour written to the screen. plain_ctx_init() returns false when
+// the current draw state needs the general pixel_set() path instead.
+typedef struct {
+    int cx, cy;           // camera
+    int x0, y0, x1, y1;   // clip rectangle intersected with the screen (x1/y1 exclusive)
+    uint8_t *screen;
+} plain_ctx_t;
+
+static inline bool plain_ctx_init(plain_ctx_t *p, int c, int draw_type)
+{
+    if ((c & 0x1000) || m_memory[MEMORY_RW_MASK] != 0xff)
+        return false;
+    uint8_t attr = m_memory[MEMORY_FILLP_ATTR];
+    if (draw_type == DRAWTYPE_GRAPHIC) {
+        if (m_memory[MEMORY_FILLP] | m_memory[MEMORY_FILLP + 1] | (attr & 4))
+            return false;
+    } else if (draw_type == DRAWTYPE_SPRITE) {
+        if (attr & 2)
+            return false;
+    }
+    camera_get(&p->cx, &p->cy);
+    clip_get(&p->x0, &p->y0, &p->x1, &p->y1);
+    if (p->x1 > P8_WIDTH) p->x1 = P8_WIDTH;
+    if (p->y1 > P8_HEIGHT) p->y1 = P8_HEIGHT;
+    p->screen = &m_memory[gfx_addr_remap(MEMORY_SCREEN)];
+    return true;
+}
+
+// Write colour col (0-15) at screen coordinates x, y (camera not applied) if
+// inside the clip rectangle.
+static inline void plain_put(const plain_ctx_t *p, int x, int y, uint8_t col)
+{
+    if (x < p->x0 || x >= p->x1 || y < p->y0 || y >= p->y1)
+        return;
+    uint8_t *b = &p->screen[(x >> 1) + y * 64];
+    *b = (x & 1) ? (col << 4) | (*b & 0x0f) : (*b & 0xf0) | col;
+}
+
 // Fill pixels x0..x1 (inclusive, 0 <= x0 <= x1 < P8_WIDTH) of one screen row
 // with colour c (0-15), ignoring fill patterns and the read/write mask.
 static inline void fill_span(uint8_t *row, int x0, int x1, uint8_t c)
@@ -122,22 +162,43 @@ static inline bool is_bbox_offscreen(int wx0, int wy0, int wx1, int wy1)
 
 static inline void draw_oval_segment(int xc, int yc, int x, int y, int r, int xr, int yr, int col, int fillp, int mask)
 {
+    // Scale the circle point (x, y) to the oval. For circles xr == yr == r,
+    // so skip the multiplies and divides.
+    int xx = xr == r ? x : x * xr / r;
+    int yy = yr == r ? y : y * yr / r;
+    int yx = xr == r ? y : y * xr / r;
+    int xy = yr == r ? x : x * yr / r;
+    plain_ctx_t p;
+    if (plain_ctx_init(&p, col, DRAWTYPE_GRAPHIC)) {
+        uint8_t c = color_get(PALTYPE_DRAW, col) & 0xf;
+        xc -= p.cx;
+        yc -= p.cy;
+        if (mask & 1) plain_put(&p, xc + xx, yc + yy, c);
+        if (mask & 2) plain_put(&p, xc - xx, yc + yy, c);
+        if (mask & 4) plain_put(&p, xc + xx, yc - yy, c);
+        if (mask & 8) plain_put(&p, xc - xx, yc - yy, c);
+        if (mask & 16) plain_put(&p, xc + yx, yc + xy, c);
+        if (mask & 32) plain_put(&p, xc - yx, yc + xy, c);
+        if (mask & 64) plain_put(&p, xc + yx, yc - xy, c);
+        if (mask & 128) plain_put(&p, xc - yx, yc - xy, c);
+        return;
+    }
     if (mask & 1)
-        pixel_set(xc + x * xr / r, yc + y * yr / r, col, fillp, DRAWTYPE_GRAPHIC);
+        pixel_set(xc + xx, yc + yy, col, fillp, DRAWTYPE_GRAPHIC);
     if (mask & 2)
-        pixel_set(xc - x * xr / r, yc + y * yr / r, col, fillp, DRAWTYPE_GRAPHIC);
+        pixel_set(xc - xx, yc + yy, col, fillp, DRAWTYPE_GRAPHIC);
     if (mask & 4)
-        pixel_set(xc + x * xr / r, yc - y * yr / r, col, fillp, DRAWTYPE_GRAPHIC);
+        pixel_set(xc + xx, yc - yy, col, fillp, DRAWTYPE_GRAPHIC);
     if (mask & 8)
-        pixel_set(xc - x * xr / r, yc - y * yr / r, col, fillp, DRAWTYPE_GRAPHIC);
+        pixel_set(xc - xx, yc - yy, col, fillp, DRAWTYPE_GRAPHIC);
     if (mask & 16)
-        pixel_set(xc + y * xr / r, yc + x * yr / r, col, fillp, DRAWTYPE_GRAPHIC);
+        pixel_set(xc + yx, yc + xy, col, fillp, DRAWTYPE_GRAPHIC);
     if (mask & 32)
-        pixel_set(xc - y * xr / r, yc + x * yr / r, col, fillp, DRAWTYPE_GRAPHIC);
+        pixel_set(xc - yx, yc + xy, col, fillp, DRAWTYPE_GRAPHIC);
     if (mask & 64)
-        pixel_set(xc + y * xr / r, yc - x * yr / r, col, fillp, DRAWTYPE_GRAPHIC);
+        pixel_set(xc + yx, yc - xy, col, fillp, DRAWTYPE_GRAPHIC);
     if (mask & 128)
-        pixel_set(xc - y * xr / r, yc - x * yr / r, col, fillp, DRAWTYPE_GRAPHIC);
+        pixel_set(xc - yx, yc - xy, col, fillp, DRAWTYPE_GRAPHIC);
 }
 
 static inline void draw_oval_mask(int xc, int yc, int xr, int yr, int col, int fillp, int mask)
@@ -180,15 +241,30 @@ static inline void draw_circ(int xc, int yc, int r, int col, int fillp)
 static inline void draw_line(int x0, int y0, int x1, int y1, int col, int fillp)
 {
     if (is_bbox_offscreen(MIN(x0, x1), MIN(y0, y1), MAX(x0, x1), MAX(y0, y1))) return;
+    if (y0 == y1) {
+        draw_hline(MIN(x0, x1), y0, MAX(x0, x1), col, fillp);
+        return;
+    }
+    if (x0 == x1) {
+        draw_vline(x0, MIN(y0, y1), MAX(y0, y1), col, fillp);
+        return;
+    }
     int dx = abs(x1 - x0);
     int sx = x0 < x1 ? 1 : -1;
     int dy = -abs(y1 - y0);
     int sy = y0 < y1 ? 1 : -1;
     int err = dx + dy;
 
+    plain_ctx_t p;
+    bool plain = plain_ctx_init(&p, col, DRAWTYPE_GRAPHIC);
+    uint8_t c = color_get(PALTYPE_DRAW, col) & 0xf;
+
     while (true)
     {
-        pixel_set(x0, y0, col, fillp, DRAWTYPE_GRAPHIC);
+        if (plain)
+            plain_put(&p, x0 - p.cx, y0 - p.cy, c);
+        else
+            pixel_set(x0, y0, col, fillp, DRAWTYPE_GRAPHIC);
 
         if (x0 == x1 && y0 == y1)
             break;
@@ -245,28 +321,52 @@ static inline void draw_hline(int x0, int y, int x1, int col, int fillp)
 
 static inline void draw_vline(int x, int y0, int y1, int col, int fillp)
 {
+    plain_ctx_t p;
+    if (plain_ctx_init(&p, col, DRAWTYPE_GRAPHIC)) {
+        x -= p.cx;
+        y0 -= p.cy;
+        y1 -= p.cy;
+        if (x < p.x0 || x >= p.x1) return;
+        if (y0 < p.y0) y0 = p.y0;
+        if (y1 > p.y1 - 1) y1 = p.y1 - 1;
+        uint8_t c = color_get(PALTYPE_DRAW, col) & 0xf;
+        uint8_t *b = &p.screen[(x >> 1) + y0 * 64];
+        if (x & 1) {
+            for (int y = y0; y <= y1; y++, b += 64)
+                *b = (c << 4) | (*b & 0x0f);
+        } else {
+            for (int y = y0; y <= y1; y++, b += 64)
+                *b = (*b & 0xf0) | c;
+        }
+        return;
+    }
     for (int y=y0;y<=y1;y++)
         pixel_set(x, y, col, fillp, DRAWTYPE_GRAPHIC);
 }
 
 static inline void draw_ovalfill_segment(int xc, int yc, int x, int y, int r, int xr, int yr, int col, int fillp, int mask)
 {
+    // See draw_oval_segment().
+    int xx = xr == r ? x : x * xr / r;
+    int yy = yr == r ? y : y * yr / r;
+    int yx = xr == r ? y : y * xr / r;
+    int xy = yr == r ? x : x * yr / r;
     if (mask & 1)
-        draw_hline(xc, yc + y * yr / r, xc + x * xr / r, col, fillp);
+        draw_hline(xc, yc + yy, xc + xx, col, fillp);
     if (mask & 2)
-        draw_hline(xc - x * xr / r, yc + y * yr / r, xc, col, fillp);
+        draw_hline(xc - xx, yc + yy, xc, col, fillp);
     if (mask & 4)
-        draw_hline(xc, yc - y * yr / r, xc + x * xr / r, col, fillp);
+        draw_hline(xc, yc - yy, xc + xx, col, fillp);
     if (mask & 8)
-        draw_hline(xc - x * xr / r, yc - y * yr / r, xc, col, fillp);
+        draw_hline(xc - xx, yc - yy, xc, col, fillp);
     if (mask & 16)
-        draw_hline(xc, yc + x * yr / r, xc + y * xr / r, col, fillp);
+        draw_hline(xc, yc + xy, xc + yx, col, fillp);
     if (mask & 32)
-        draw_hline(xc - y * xr / r, yc + x * yr / r, xc, col, fillp);
+        draw_hline(xc - yx, yc + xy, xc, col, fillp);
     if (mask & 64)
-        draw_hline(xc, yc - x * yr / r, xc + y * xr / r, col, fillp);
+        draw_hline(xc, yc - xy, xc + yx, col, fillp);
     if (mask & 128)
-        draw_hline(xc - y * xr / r, yc - x * yr / r, xc, col, fillp);
+        draw_hline(xc - yx, yc - xy, xc, col, fillp);
 }
 
 static inline bool fillp_invert_enabled(int color)
@@ -679,6 +779,31 @@ static inline void draw_char(int n, int left, int top, int col)
 {
     int sx = n % 16 * 8;
     int sy = n / 16 * 8;
+
+    plain_ctx_t p;
+    if (sx >= 0 && sy >= 0 && sy + 8 <= P8_HEIGHT && plain_ctx_init(&p, col, DRAWTYPE_DEFAULT)) {
+        // Read the glyph straight from the font image: a pixel is set where
+        // the font has colour 7.
+        uint8_t c = color_get(PALTYPE_DRAW, col) & 0xf;
+        left -= p.cx;
+        top -= p.cy;
+        for (int y = 0; y < 8; y++)
+        {
+            int offset = (sx >> 1) + (sy + y) * 64;
+            if (offset + 4 > (int)sizeof(font_map))
+                break;
+            const uint8_t *src = &font_map[offset];
+            for (int x = 0; x < 8; x += 2, src++)
+            {
+                uint8_t b = *src;
+                if ((b & 0x0f) == 7)
+                    plain_put(&p, left + x, top + y, c);
+                if ((b >> 4) == 7)
+                    plain_put(&p, left + x + 1, top + y, c);
+            }
+        }
+        return;
+    }
 
     for (int y = 0; y < 8; y++)
     {
