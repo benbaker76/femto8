@@ -1103,14 +1103,16 @@ int map(lua_State *L)
     int start_x, start_y, end_x, end_y;
     map_get_visible_cells(sx, sy, celw, celh, &start_x, &start_y, &end_x, &end_y);
 
+    bool sprite_0_opaque = (m_memory[MEMORY_MISCFLAGS] & 0x8) != 0;
     for (int y = start_y; y < end_y; y++)
     {
+        int row_base = map_row_base(cely + y);
         for (int x = start_x; x < end_x; x++)
         {
-            uint8_t index = map_get(celx + x, cely + y);
-            uint8_t sprite_flags = m_memory[MEMORY_SPRITEFLAGS + index];
-            bool sprite_0_opaque = (m_memory[MEMORY_MISCFLAGS] & 0x8) != 0;
-            bool should_draw = (index != 0 || sprite_0_opaque) && (layer == 0 || ((layer & sprite_flags) == layer));
+            int address = map_cell_addr_in_row(row_base, celx + x);
+            uint8_t index = address ? m_memory[address] : 0;
+            bool should_draw = (index != 0 || sprite_0_opaque) &&
+                (layer == 0 || ((layer & m_memory[MEMORY_SPRITEFLAGS + index]) == layer));
 
             if (should_draw)
             {

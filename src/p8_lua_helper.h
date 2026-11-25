@@ -721,6 +721,32 @@ static inline void draw_sprite(int n, int left, int top, bool flip_x, bool flip_
         int ty0 = MAX(p.y0 - dy, 0), ty1 = MIN(p.y1 - dy, SPRITE_HEIGHT);
         const uint8_t *pal = &m_memory[MEMORY_PALETTES + PALTYPE_DRAW * 16];
         const uint8_t *sheet = &m_memory[gfx_addr_remap(MEMORY_SPRITES) + (sx >> 1)];
+        if (tx0 == 0 && tx1 == SPRITE_WIDTH && !(dx & 1)) {
+            // Whole rows visible at an even x: each source byte (two pixels)
+            // maps onto one destination byte.
+            for (int ty = ty0; ty < ty1; ty++)
+            {
+                const uint8_t *src = &sheet[(sy + (flip_y ? SPRITE_HEIGHT - 1 - ty : ty)) * 64];
+                uint8_t *d = &p.screen[(dy + ty) * 64 + (dx >> 1)];
+                for (int k = 0; k < SPRITE_WIDTH / 2; k++)
+                {
+                    uint8_t b = src[k];
+                    // With flip_x, source byte k lands reversed at byte 3-k.
+                    uint8_t left = pal[flip_x ? b >> 4 : b & 0xf];
+                    uint8_t right = pal[flip_x ? b & 0xf : b >> 4];
+                    uint8_t *o = flip_x ? &d[SPRITE_WIDTH / 2 - 1 - k] : &d[k];
+                    if (((left | right) & 0xf0) == 0) {
+                        *o = left | (right << 4);
+                    } else {
+                        if ((left & 0xf0) == 0)
+                            *o = (*o & 0xf0) | left;
+                        if ((right & 0xf0) == 0)
+                            *o = (*o & 0x0f) | (right << 4);
+                    }
+                }
+            }
+            return;
+        }
         for (int ty = ty0; ty < ty1; ty++)
         {
             // Unpack the source row (4 bytes, low nibble first) into palette
@@ -1005,22 +1031,24 @@ static inline void cursor_get(int *x, int *y)
     *y = (int)m_memory[MEMORY_CURSOR + 1];
 }
 
-static inline int map_cell_addr(int celx, int cely)
+// Address of the start of map row cely (for celx 0), or -1 if no cell in
+// the row has an address. See map_cell_addr().
+static inline int map_row_base(int cely)
 {
-    if (celx < 0 || cely < 0)
-        return 0;
+    if (cely < 0)
+        return -1;
 
     uint8_t map_start = m_memory[MEMORY_MAP_START];
     if ((map_start >= 0x10 && map_start < 0x20) ||
         (map_start >= 0x30 && map_start < 0x3f))
-        return 0;
+        return -1;
     if (map_start < 0x10 ||
         (map_start >= 0x40 && map_start < 0x80))
         map_start = 0x20;
     if (map_start < 0x80) {
         int start_offset = m_memory[MEMORY_MAP_START] & 0x0f;
         if (cely >= 32 && cely + start_offset >= 64)
-            return 0;
+            return -1;
     }
     if (cely >= 32 && map_start < 0x80) {
         map_start = 0x10;
@@ -1031,15 +1059,30 @@ static inline int map_cell_addr(int celx, int cely)
     if (map_width == 0)
         map_width = 256;
 
-    int map_base = map_start << 8;
-    int offset = celx + cely * map_width;
-    int address = map_base + offset;
+    return (map_start << 8) + cely * map_width;
+}
+
+// Address of cell celx in a row starting at row_base (from map_row_base()),
+// or 0 if it has none.
+static inline int map_cell_addr_in_row(int row_base, int celx)
+{
+    if (row_base < 0 || celx < 0)
+        return 0;
+
+    int address = row_base + celx;
 
     if (address < 0x1000 || address >= 0x10000 ||
         (address >= 0x3000 && address < 0x8000))
         return 0;
 
     return address;
+}
+
+static inline int map_cell_addr(int celx, int cely)
+{
+    if (celx < 0 || cely < 0)
+        return 0;
+    return map_cell_addr_in_row(map_row_base(cely), celx);
 }
 
 static inline uint8_t map_get(int celx, int cely)
