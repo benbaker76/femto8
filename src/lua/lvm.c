@@ -605,6 +605,63 @@ void luaV_finishOp (lua_State *L) {
         } \
         else { Protect(luaV_arith(L, ra, rb, rb, tm)); } }
 
+/*
+** Fast paths for table access from the VM. vm_rawget() does what
+** luaH_get() does, but inline for short string keys (field names and
+** globals) and for integer keys in the array part.
+*/
+static inline const TValue *vm_getshrstr (Table *t, TString *key) {
+  Node *n = gnode(t, lmod(key->tsv.hash, sizenode(t)));
+  do {
+    if (ttisshrstring(gkey(n)) && eqshrstr(rawtsvalue(gkey(n)), key))
+      return gval(n);
+    n = gnext(n);
+  } while (n);
+  return luaO_nilobject;
+}
+
+static inline const TValue *vm_rawget (Table *t, const TValue *key) {
+  if (ttisshrstring(key))
+    return vm_getshrstr(t, rawtsvalue(key));
+  if (ttisnumber(key)) {
+    lua_Number n = nvalue(key);
+    int k;
+    lua_number2int(k, n);
+    if (luai_numeq(cast_num(k), n) &&
+        cast(unsigned int, k - 1) < cast(unsigned int, t->sizearray))
+      return &t->array[k - 1];
+  }
+  return luaH_get(t, key);
+}
+
+/* t[key] into v: done inline when t is a table that has the key or no
+   metatable, otherwise by luaV_gettable (metamethods, strings, errors) */
+#define vm_gettable(t,key,v) { \
+  const TValue *t_ = (t); TValue *k_ = (key); \
+  if (ttistable(t_)) { \
+    Table *h_ = hvalue(t_); \
+    const TValue *res_ = vm_rawget(h_, k_); \
+    if (!ttisnil(res_) || h_->metatable == NULL) { setobj2s(L, v, res_); } \
+    else Protect(luaV_gettable(L, t_, k_, v)); \
+  } \
+  else Protect(luaV_gettable(L, t_, k_, v)); }
+
+/* t[key] = v: done inline when t is a table and t[key] is not nil (so no
+   metamethod applies and no new key is needed), as in luaV_settable */
+#define vm_settable(t,key,v) { \
+  const TValue *t_ = (t); TValue *k_ = (key); TValue *v_ = (v); \
+  if (ttistable(t_)) { \
+    Table *h_ = hvalue(t_); \
+    TValue *slot_ = cast(TValue *, vm_rawget(h_, k_)); \
+    if (!ttisnil(slot_)) { \
+      setobj2t(L, slot_, v_); \
+      invalidateTMcache(h_); \
+      luaC_barrierback(L, obj2gco(h_), v_); \
+    } \
+    else Protect(luaV_settable(L, t_, k_, v_)); \
+  } \
+  else Protect(luaV_settable(L, t_, k_, v_)); }
+
 #define vmdispatch(o)	switch(o)
 #define vmcase(l,b)	case l: {b}  break;
 #define vmcasenb(l,b)	case l: {b}		/* nb = no break */
@@ -660,19 +717,19 @@ void luaV_execute (lua_State *L) {
       )
       vmcase(OP_GETTABUP,
         int b = GETARG_B(i);
-        Protect(luaV_gettable(L, cl->upvals[b]->v, RKC(i), ra));
+        vm_gettable(cl->upvals[b]->v, RKC(i), ra);
       )
       vmcase(OP_GETTABLE,
-        Protect(luaV_gettable(L, RB(i), RKC(i), ra));
+        vm_gettable(RB(i), RKC(i), ra);
       )
       vmcase(OP_GETGLOBALTABLE,
         Table *reg = hvalue(&G(L)->l_registry);
         const TValue *gt = luaH_getint(reg, LUA_RIDX_GLOBALS);
-        Protect(luaV_gettable(L, gt, RKB(i), ra));
+        vm_gettable(gt, RKB(i), ra);
       )
       vmcase(OP_SETTABUP,
         int a = GETARG_A(i);
-        Protect(luaV_settable(L, cl->upvals[a]->v, RKB(i), RKC(i)));
+        vm_settable(cl->upvals[a]->v, RKB(i), RKC(i));
       )
       vmcase(OP_SETUPVAL,
         UpVal *uv = cl->upvals[GETARG_B(i)];
@@ -680,12 +737,12 @@ void luaV_execute (lua_State *L) {
         luaC_barrier(L, uv, ra);
       )
       vmcase(OP_SETTABLE,
-        Protect(luaV_settable(L, ra, RKB(i), RKC(i)));
+        vm_settable(ra, RKB(i), RKC(i));
       )
       vmcase(OP_SETGLOBALTABLE,
         Table *reg = hvalue(&G(L)->l_registry);
         const TValue *gt = luaH_getint(reg, LUA_RIDX_GLOBALS);
-        Protect(luaV_settable(L, gt, RKB(i), ra));
+        vm_settable(gt, RKB(i), ra);
       )
       vmcase(OP_NEWTABLE,
         int b = GETARG_B(i);
@@ -701,7 +758,7 @@ void luaV_execute (lua_State *L) {
       vmcase(OP_SELF,
         StkId rb = RB(i);
         setobjs2s(L, ra+1, rb);
-        Protect(luaV_gettable(L, rb, RKC(i), ra));
+        vm_gettable(rb, RKC(i), ra);
       )
       vmcase(OP_ADD,
         arith_op(luai_numadd, TM_ADD);
