@@ -982,6 +982,12 @@ void luaV_execute (lua_State *L) {
       vmcase(OP_EXTRAARG,
         lua_assert(0);
       )
+#if defined(__GNUC__)
+      /* Every opcode has a case: tell the compiler, so the dispatch need
+         not range-check the opcode before indexing its jump table. */
+      default:
+        __builtin_unreachable();
+#endif
     }
   }
 }
