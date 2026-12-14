@@ -300,6 +300,11 @@ void draw_simple_text(const char *str, int x, int y, int col)
     (void)str; (void)x; (void)y; (void)col;
 }
 
+void draw_char(int n, int left, int top, int col)
+{
+    (void)n; (void)left; (void)top; (void)col;
+}
+
 void cursor_set(int x, int y, int col)
 {
     (void)x; (void)y; (void)col;
