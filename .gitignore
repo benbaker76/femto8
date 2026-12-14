@@ -2,3 +2,5 @@ build
 build-linux
 build-windows
 build-mac
+options.ini
+__pycache__/

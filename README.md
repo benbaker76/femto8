@@ -32,6 +32,13 @@ To build femto8 (desktop):
 	- MSYS2 (Windows): install `mingw-w64-*-SDL2` and `pkgconf` via pacman
 4. Build a local binary: `make`
 
+## Testing
+
+- `make test` runs the self-checking carts in `tests/regression` headlessly and reports any failures (`tests/run_regression.sh -v` shows the failing cases).
+- `make unittest` builds and runs the C unit tests in `unittests/` (needs CMake and cmocka, e.g. `sudo apt install cmake libcmocka-dev`).
+- `tests/interactive` holds test carts to run and check by hand.
+- `tools/fuzz_pico8.py` runs femto8 on randomly generated carts and keeps any that crash or hang.
+
 ## Credits
 
 - [benbaker76](https://github.com/benbaker76) - Author and maintainer of [femto8](https://github.com/benbaker76/femto8)
