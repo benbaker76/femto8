@@ -555,9 +555,6 @@ static uint8_t high_color_resolve(uint8_t hc_mode, uint8_t pix_index, int sx, in
 
 void p8_render()
 {
-    sprintf(m_str_buffer, "%d", (int)m_actual_fps);
-    draw_simple_text(m_str_buffer, 0, 0, 1);
-
     uint32_t *output = m_output->pixels;
     uint8_t transform = m_memory[MEMORY_SCREEN_TRANSFORM];
     uint8_t hc_mode = m_memory[MEMORY_HIGH_COLOUR_MODE];
