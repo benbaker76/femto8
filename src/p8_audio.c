@@ -126,6 +126,7 @@ const float m_tone_frequencies[] = {
     130.81f, 138.59f, 146.83f, 155.56f, 164.81f, 174.61f, 185.00f, 196.00f, 207.65f, 220.0f, 233.08f, 246.94f};
 
 void render_sounds(int16_t *buffer, int total_samples);
+void update_sound_queue();
 
 bool m_music_enabled = true;
 bool m_sound_enabled = true;
@@ -242,6 +243,14 @@ void audio_stop()
 
 int32_t audio_stat(int32_t index)
 {
+#ifdef SDL
+    /* Apply any sfx()/music() commands the audio thread hasn't picked up
+     * yet, so stat() reflects them straight away. The audio lock keeps
+     * the callback from running (and touching the channels) meanwhile. */
+    SDL_LockAudio();
+    update_sound_queue();
+    SDL_UnlockAudio();
+#endif
     if (index >= 16 && index <= 19)
     {
         int channel = index - 16;
