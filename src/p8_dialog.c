@@ -216,7 +216,7 @@ void p8_dialog_init(p8_dialog_t *dialog,
     // Find first selectable control
     dialog->focused_control = -1;
     for (int i = 0; i < count; i++) {
-        if (controls[i].selectable) {
+        if (controls[i].selectable && controls[i].enabled) {
             dialog->focused_control = i;
             break;
         }
@@ -243,9 +243,10 @@ void p8_dialog_init(p8_dialog_t *dialog,
 static void draw_control(const p8_dialog_t *dialog, int control_idx, int x, int y, int width, bool focused)
 {
     const p8_dialog_control_t *control = &dialog->controls[control_idx];
+    int i = control_idx;  // For custom control selection check
 
     int bg_color = control->inverted ? DIALOG_BG_INVERTED : DIALOG_BG_NORMAL;
-    int fg_color = control->inverted ? DIALOG_TEXT_INVERTED : DIALOG_TEXT_NORMAL;
+    int fg_color = control->inverted ? DIALOG_TEXT_INVERTED : (control->enabled ? DIALOG_TEXT_NORMAL : DIALOG_TEXT_DISABLED);
 
     if (focused && !control->inverted) {
         bg_color = DIALOG_BG_HIGHLIGHT;
@@ -257,8 +258,12 @@ static void draw_control(const p8_dialog_t *dialog, int control_idx, int x, int 
             // Fill background for inverted labels
             if (control->inverted)
                 overlay_draw_rectfill(x, y, x + width - 1, y + GLYPH_HEIGHT - 1, bg_color);
-            if (control->label)
-                overlay_draw_simple_text(control->label, x + 1, y, fg_color);
+            if (control->label) {
+                if (control->real_case)
+                    overlay_draw_real_case_text(control->label, x + 1, y, fg_color);
+                else
+                    overlay_draw_simple_text(control->label, x + 1, y, fg_color);
+            }
             break;
         }
 
@@ -266,14 +271,24 @@ static void draw_control(const p8_dialog_t *dialog, int control_idx, int x, int 
             int button_width = control->label ? overlay_get_text_width(control->label) + 2 : 20;
             if (focused)
                 overlay_draw_rectfill(x, y, x + button_width - 1, y + GLYPH_HEIGHT + 1, bg_color);
-            overlay_draw_simple_text(control->label, x + 1, y + 2, fg_color);
+            if (control->label) {
+                if (control->real_case)
+                    overlay_draw_real_case_text(control->label, x + 1, y + 2, fg_color);
+                else
+                    overlay_draw_simple_text(control->label, x + 1, y + 2, fg_color);
+            }
             break;
         }
 
         case DIALOG_MENUITEM: {
             if (focused)
                 overlay_draw_rectfill(x, y, x + width - 1, y + GLYPH_HEIGHT, bg_color);
-            overlay_draw_simple_text(control->label, x + 1, y + 1, fg_color);
+            if (control->label) {
+                if (control->real_case)
+                    overlay_draw_real_case_text(control->label, x + 1, y + 1, fg_color);
+                else
+                    overlay_draw_simple_text(control->label, x + 1, y + 1, fg_color);
+            }
             break;
         }
 
@@ -291,8 +306,12 @@ static void draw_control(const p8_dialog_t *dialog, int control_idx, int x, int 
                 overlay_draw_rectfill(box_x + 2, box_y + 2, box_x + 3, box_y + 3, fg_color);
 
             // Draw label
-            if (control->label)
-                overlay_draw_simple_text(control->label, box_x + 8, y + 2, fg_color);
+            if (control->label) {
+                if (control->real_case)
+                    overlay_draw_real_case_text(control->label, box_x + 8, y + 2, fg_color);
+                else
+                    overlay_draw_simple_text(control->label, box_x + 8, y + 2, fg_color);
+            }
             break;
         }
 
@@ -300,9 +319,6 @@ static void draw_control(const p8_dialog_t *dialog, int control_idx, int x, int 
             // Draw border
             int border_color = focused ? DIALOG_BG_HIGHLIGHT : DIALOG_TEXT_NORMAL;
             overlay_draw_rect(x + 1, y, x + width - 2, y + GLYPH_HEIGHT + 3, border_color);
-
-            // Draw background
-            overlay_draw_rectfill(x + 2, y + 1, x + width - 3, y + GLYPH_HEIGHT + 2, DIALOG_BG_NORMAL);
 
             // Draw text with selection
             if (control->data.inputbox.buffer) {
@@ -328,7 +344,8 @@ static void draw_control(const p8_dialog_t *dialog, int control_idx, int x, int 
                     if (text_x <= text_right && text_x + glyph_width > text_left) {
                         int fg, bg;
 
-                        if (col == cursor_pos && (dialog->cursor_blink & 8)) {
+                        // Only show cursor when input box is focused
+                        if (focused && col == cursor_pos && (dialog->cursor_blink & 8)) {
                             fg = DIALOG_TEXT_HIGHLIGHT;
                             bg = DIALOG_BG_HIGHLIGHT;
                         } else if (col < len && select_start != -1 && col >= select_start && col < select_end) {
@@ -343,7 +360,10 @@ static void draw_control(const p8_dialog_t *dialog, int control_idx, int x, int 
                             overlay_draw_rectfill(text_x, text_y, text_x + glyph_width - 1, text_y + GLYPH_HEIGHT - 1, bg);
                         if (col == len)
                             break;
-                        overlay_draw_char((uint8_t)str[col], text_x, text_y, fg);
+                        if (control->real_case)
+                            overlay_draw_real_case_char((uint8_t)str[col], text_x, text_y, fg);
+                        else
+                            overlay_draw_char((uint8_t)str[col], text_x, text_y, fg);
                     }
                     text_x += glyph_width;
                 }
@@ -416,9 +436,9 @@ static void draw_control(const p8_dialog_t *dialog, int control_idx, int x, int 
             // Draw border and background
             if (control->data.listbox.draw_border) {
                 overlay_draw_rect(x + 1, y, x + width - 2, y + list_height - 1, DIALOG_TEXT_NORMAL);
-                overlay_draw_rectfill(x + 2, y + 1, x + width - 4, y + list_height - 2, DIALOG_BG_NORMAL);
+                //overlay_draw_rectfill(x + 2, y + 1, x + width - 4, y + list_height - 2, DIALOG_BG_NORMAL);
             } else {
-                overlay_draw_rectfill(x, y, x + width - 1, y + list_height - 1, DIALOG_BG_NORMAL);
+                //overlay_draw_rectfill(x, y, x + width - 1, y + list_height - 1, DIALOG_BG_NORMAL);
             }
 
             // Draw items
@@ -449,7 +469,10 @@ static void draw_control(const p8_dialog_t *dialog, int control_idx, int x, int 
             int first_visible_line = scroll_offset / (GLYPH_HEIGHT + 1);
             int last_visible_line = (scroll_offset + list_height + GLYPH_HEIGHT - 2) / (GLYPH_HEIGHT + 1);
 
-            overlay_clip_set(x + item_offset_x, y + item_offset_y, width - item_offset_x * 2, list_height - item_offset_y * 2);
+            int prev_clip_x, prev_clip_y, prev_clip_w, prev_clip_h;
+            overlay_clip_get(&prev_clip_x, &prev_clip_y, &prev_clip_w, &prev_clip_h);
+            overlay_clip_intersect(x + item_offset_x, y + item_offset_y,
+                                   width - item_offset_x * 2, list_height - item_offset_y * 2);
 
             for (int i = first_visible_line; i < last_visible_line && i < control->data.listbox.item_count; i++) {
                 int item_y = y + item_offset_y + 1 + i * (GLYPH_HEIGHT + 1) - scroll_offset;
@@ -502,13 +525,15 @@ static void draw_control(const p8_dialog_t *dialog, int control_idx, int x, int 
                 }
             }
 
-            overlay_clip_reset();
+            overlay_clip_set(prev_clip_x, prev_clip_y, prev_clip_w, prev_clip_h);
             break;
         }
 
         case DIALOG_CUSTOM: {
-            if (control->data.custom.draw_fn)
-                control->data.custom.draw_fn(dialog, control->data.custom.user_data, x, y, width, get_control_height(control));
+            if (control->data.custom.draw_fn) {
+                bool selected = (dialog->focused_control == i);
+                control->data.custom.draw_fn(dialog, control->data.custom.user_data, x, y, width, get_control_height(control), selected);
+            }
             break;
         }
     }
@@ -538,6 +563,10 @@ void p8_dialog_draw(const p8_dialog_t *dialog)
     int content_y = dialog->draw_border ? y + CONTROL_PADDING_Y : y;
     int content_x = dialog->draw_border ? x + CONTROL_PADDING_X : x;
     int content_width = dialog->draw_border ? width - CONTROL_PADDING_X * 2 : width;
+    int content_height = dialog->draw_border ? height - CONTROL_PADDING_Y * 2 : height;
+
+    // Clip to dialog bounds so text/controls don't overflow
+    overlay_clip_set(content_x, content_y, content_width, content_height);
 
     // Draw title if present
     if (dialog->title) {
@@ -559,6 +588,8 @@ void p8_dialog_draw(const p8_dialog_t *dialog)
             content_y += dialog->padding;
         }
     }
+
+    overlay_clip_reset();
 }
 
 /* Draw all currently showing dialogs in the stack (for refreshing underlying dialogs). */
@@ -584,7 +615,7 @@ static bool move_to_next_control(p8_dialog_t *dialog, bool quick_mode)
 {
     int next = dialog->focused_control + 1;
     while (next < dialog->control_count &&
-        (!dialog->controls[next].selectable ||
+        (!dialog->controls[next].selectable || !dialog->controls[next].enabled ||
             (quick_mode && dialog->controls[next].type == DIALOG_BUTTONBAR))) {
         next++;
     }
@@ -602,7 +633,7 @@ static bool move_to_prev_control(p8_dialog_t *dialog, bool quick_mode)
 {
     int prev = dialog->focused_control - 1;
     while (prev >= 0 &&
-        (!dialog->controls[prev].selectable ||
+        (!dialog->controls[prev].selectable || !dialog->controls[prev].enabled ||
             (quick_mode && dialog->controls[prev].type == DIALOG_BUTTONBAR))) {
         prev--;
     }
@@ -628,7 +659,7 @@ static void delete_text(p8_inputbox_t *inputbox, int start_col, int end_col, int
 
     /* Delete the text */
     memmove(inputbox->buffer + start_col, inputbox->buffer + end_col, *text_len - end_col + 1);
-
+    
     /* Update text length */
     *text_len -= (end_col - start_col);
 
@@ -836,78 +867,93 @@ p8_dialog_action_t p8_dialog_update(p8_dialog_t *dialog)
     // Update cursor blink
     dialog->cursor_blink++;
 
+    // Handle input mode (for input boxes)
+    if (dialog->controls && dialog->focused_control >= 0 &&
+        dialog->focused_control < dialog->control_count &&
+        dialog->controls[dialog->focused_control].type == DIALOG_INPUTBOX) {
+        p8_dialog_control_t *control = &dialog->controls[dialog->focused_control];
+
+        unsigned scancode;
+        uint8_t keypress;
+        unsigned keymod;
+        bool consumed = false;
+
+        // Handle input box keypresses
+        while (p8_get_next_keypress(&scancode, &keypress, &keymod)) {
+            if (keypress == 10 || keypress == 13) {
+                if (!move_to_next_control(dialog, quick_mode)) {
+                    // No more controls, accept the dialog
+                    result.type = DIALOG_RESULT_ACCEPTED;
+                }
+                consumed = true;
+            } else {
+                consumed = handle_input_box_keypress(dialog, &control->data.inputbox,
+                    scancode, keypress, keymod, &result) || consumed;
+            }
+        }
+        if (consumed)
+            return result;
+    }
+
+    // Clear key queue
+    while (p8_get_next_keypress(NULL, NULL, NULL)) {
+        // Discard all pending keypresses
+    }
+
     if (dialog->focused_control >= 0) {
-        // Handle input mode (for input boxes)
-        if (dialog->controls && dialog->focused_control < dialog->control_count &&
-            dialog->controls[dialog->focused_control].type == DIALOG_INPUTBOX) {
-            p8_dialog_control_t *control = &dialog->controls[dialog->focused_control];
+        // Action buttons
+        p8_dialog_control_t *control = &dialog->controls[dialog->focused_control];
 
-            unsigned scancode;
-            uint8_t keypress;
-            unsigned keymod;
-            bool consumed = false;
+        if (control->type == DIALOG_CUSTOM && control->data.custom.handle_buttons) {
+            // Call handle_buttons with current button state and pressed state
+            if (control->data.custom.handle_buttons(dialog, control->data.custom.user_data, m_buttons[0], m_buttonsp[0])) {
+                // Event consumed by handle_buttons, return immediately
+                return result;
+            }
+        }
 
-            // Handle input box keypresses
-            while (p8_get_next_keypress(&scancode, &keypress, &keymod)) {
-                if (keypress == 13) {
+        // Button 1 (O) / Space activates focused control
+        if (buttons & (BUTTON_MASK_ACTION1 | BUTTON_MASK_SPACE | BUTTON_MASK_RETURN)) {
+            switch (control->type) {
+                case DIALOG_BUTTON:
+                case DIALOG_MENUITEM:
+                    if (control->enabled) {
+                        result.type = DIALOG_RESULT_BUTTON;
+                        result.action_id = control->data.button.action_id;
+                    }
+                    break;
+
+                case DIALOG_CHECKBOX:
+                    if (control->enabled)
+                        *control->data.checkbox.value = !*control->data.checkbox.value;
+                    break;
+
+                case DIALOG_LISTBOX:
                     if (!move_to_next_control(dialog, quick_mode)) {
                         // No more controls, accept the dialog
                         result.type = DIALOG_RESULT_ACCEPTED;
                     }
-                    consumed = true;
-                } else {
-                    consumed = handle_input_box_keypress(dialog, &control->data.inputbox,
-                        scancode, keypress, keymod, &result) || consumed;
-                }
-            }
-            if (consumed)
-                return result;
-        } else {
-            // Action buttons
-            p8_dialog_control_t *control = &dialog->controls[dialog->focused_control];
+                    break;
 
-            // Button 1 (O) / Space activates focused control
-            if (buttons & (BUTTON_MASK_ACTION1 | BUTTON_MASK_SPACE | BUTTON_MASK_RETURN)) {
-                switch (control->type) {
-                    case DIALOG_BUTTON:
-                    case DIALOG_MENUITEM:
-                        result.type = DIALOG_RESULT_BUTTON;
-                        result.action_id = control->data.button.action_id;
-                        break;
-
-                    case DIALOG_CHECKBOX:
-                        if (control->data.checkbox.value) {
-                            *control->data.checkbox.value = !*control->data.checkbox.value;
-                        }
-                        break;
-
-                    case DIALOG_LISTBOX:
-                        if (!move_to_next_control(dialog, quick_mode)) {
-                            // No more controls, accept the dialog
-                            result.type = DIALOG_RESULT_ACCEPTED;
-                        }
-                        break;
-
-                    case DIALOG_BUTTONBAR: {
-                        // Activate the focused button
-                        p8_dialog_control_t *buttonbar = &dialog->controls[dialog->focused_control];
-                        if (buttonbar->data.buttonbar.type == BUTTONBAR_CANCEL_ONLY) {
-                            result.type = DIALOG_RESULT_CANCELLED;
-                        } else if (dialog->focused_subcontrol == 0) {
-                            result.type = DIALOG_RESULT_ACCEPTED;
-                        } else {
-                            result.type = DIALOG_RESULT_CANCELLED;
-                        }
-                        // Return early if we've processed a button press
-                        if (buttons & (BUTTON_MASK_ACTION1 | BUTTON_MASK_ACTION2 | BUTTON_MASK_RETURN)) {
-                            return result;
-                        }
-                        break;
+                case DIALOG_BUTTONBAR: {
+                    // Activate the focused button
+                    p8_dialog_control_t *buttonbar = &dialog->controls[dialog->focused_control];
+                    if (buttonbar->data.buttonbar.type == BUTTONBAR_CANCEL_ONLY) {
+                        result.type = DIALOG_RESULT_CANCELLED;
+                    } else if (dialog->focused_subcontrol == 0) {
+                        result.type = DIALOG_RESULT_ACCEPTED;
+                    } else {
+                        result.type = DIALOG_RESULT_CANCELLED;
                     }
-
-                    default:
-                        break;
+                    // Return early if we've processed a button press
+                    if (buttons & (BUTTON_MASK_ACTION1 | BUTTON_MASK_ACTION2 | BUTTON_MASK_RETURN)) {
+                        return result;
+                    }
+                    break;
                 }
+
+                default:
+                    break;
             }
         }
     }
@@ -1012,7 +1058,7 @@ p8_dialog_action_t p8_dialog_update(p8_dialog_t *dialog)
     if (buttons & (BUTTON_MASK_LEFT | BUTTON_MASK_RIGHT)) {
         if (dialog->focused_control >= 0) {
             p8_dialog_control_t *ctrl = &dialog->controls[dialog->focused_control];
-            if (ctrl->type == DIALOG_MENUITEM) {
+            if (ctrl->type == DIALOG_MENUITEM && ctrl->enabled) {
                 result.type = DIALOG_RESULT_BUTTON;
                 result.action_id = ctrl->data.button.action_id;
                 result.button_mask = buttons & (BUTTON_MASK_LEFT | BUTTON_MASK_RIGHT);

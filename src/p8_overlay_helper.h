@@ -13,10 +13,10 @@
 #include "pico_font.h"
 
 /* Overlay clip region (global state) */
-static int overlay_clip_x0 = 0;
-static int overlay_clip_y0 = 0;
-static int overlay_clip_x1 = P8_WIDTH;
-static int overlay_clip_y1 = P8_HEIGHT;
+extern int overlay_clip_x0;
+extern int overlay_clip_y0;
+extern int overlay_clip_x1;
+extern int overlay_clip_y1;
 
 static inline void overlay_clip_set(int x, int y, int w, int h)
 {
@@ -76,7 +76,6 @@ static inline void overlay_draw_hline(int x0, int x1, int y, int col)
         return;  // entirely outside the clip rect
 
     uint8_t *dest = m_overlay_memory + ((x0 >> 1) + y * 64);
-
 
     // Handle odd start
     if (x0 & 1) {
@@ -271,20 +270,81 @@ static inline void overlay_draw_simple_text(const char *str, int x, int y, int c
     }
 }
 
+/**
+ * Draw a single character using real case rather than PICO-8's inverted case.
+ */
+static inline void overlay_draw_real_case_char(int n, int left, int top, int col)
+{
+    char display_char;
+    if (n >= 'a' && n <= 'z') {
+        display_char = n - ('a' - 'A');
+    } else if (n >= 'A' && n <= 'Z') {
+        display_char = n + ('a' - 'A');
+    } else if (n >= 0x20 && n <= 0x7F) {
+        display_char = n;
+    } else {
+        display_char = '?';
+    }
+
+    overlay_draw_char(display_char, left, top, col);
+}
+
+/**
+ * Draw text using real case rather than PICO-8's inverted case.
+ */
+static inline void overlay_draw_real_case_text(const char *str, int x, int y, int col)
+{
+    int cursor_x = x;
+    for (const char *c = str; *c != '\0'; c++) {
+        overlay_draw_real_case_char((uint8_t)*c, cursor_x, y, col);
+        if ((uint8_t)*c >= 0x80)
+            cursor_x += GLYPH_WIDTH * 2;
+        else
+            cursor_x += GLYPH_WIDTH;
+    }
+}
+
 static inline void overlay_clear(void)
 {
     memset(m_overlay_memory, OVERLAY_TRANSPARENT_COLOR, MEMORY_SCREEN_SIZE);
+}
+
+/* Draw a simple arrow-shaped mouse cursor.  Hot-spot is at (mx, my).
+ * Color 7 (white) for the arrow body, color 1 (dark blue) for shadow.
+ * Color 0 is transparent in the overlay so 1 is used for the darkest
+ * visible shade. */
+static inline void overlay_draw_mouse_cursor(int mx, int my)
+{
+    /* 7-row, 5-col arrow pointing upper-left. -1 = transparent (skip). */
+    static const int8_t cur[7][5] = {
+        { 7,-1,-1,-1,-1 },
+        { 7, 7,-1,-1,-1 },
+        { 7, 1, 7,-1,-1 },
+        { 7, 1, 1, 7,-1 },
+        { 7, 7, 7, 7,-1 },
+        {-1, 1, 7, 7,-1 },
+        {-1,-1, 1, 1,-1 },
+    };
+    for (int r = 0; r < 7; r++)
+        for (int c = 0; c < 5; c++)
+            if (cur[r][c] >= 0)
+                overlay_pixel(mx + c, my + r, (int)cur[r][c]);
 }
 
 static inline void overlay_draw_icon(const uint8_t *icon, int x, int y)
 {
     assert((x & 1) == 0);
     uint8_t *dest = m_overlay_memory + (x >> 1) + y * 64;
-    for (int r=0;r<8;++r) {
-        *dest++ = *icon++;
-        *dest++ = *icon++;
-        *dest++ = *icon++;
-        *dest++ = *icon++;
+    for (int r = 0; r < 8; ++r) {
+        for (int col = 0; col < 4; col++) {
+            uint8_t src = *icon++;
+            uint8_t dst = *dest;
+            uint8_t lo = src & 0xF;
+            uint8_t hi = src >> 4;
+            if (lo) dst = (dst & 0xF0) | lo;
+            if (hi) dst = (dst & 0x0F) | (hi << 4);
+            *dest++ = dst;
+        }
         dest += 60;
     }
 }

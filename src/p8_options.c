@@ -13,7 +13,7 @@
 #define CONTROLS_CARD_HEIGHT 38
 
 /* Draw the keyboard reference card for the controls dialog */
-static void draw_controls_card(const p8_dialog_t *dialog, void *user_data, int x, int y, int width, int height)
+static void draw_controls_card(const p8_dialog_t *dialog, void *user_data, int x, int y, int width, int height, bool selected)
 {
     (void)dialog;
     (void)user_data;
