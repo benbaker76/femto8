@@ -70,6 +70,10 @@ $(OBJECTS_LUA): $(BUILD_DIR)/%.o: src/%.c
 clean:
 	rm -f $(OBJECTS) $(OBJECTS:.o=.d) $(TARGET)
 
-.PHONY: clean
+# Run the self-checking carts in tests/regression headlessly
+test: $(TARGET)
+	tests/run_regression.sh $(TARGET)
+
+.PHONY: clean test
 
 -include $(OBJECTS:.o=.d)

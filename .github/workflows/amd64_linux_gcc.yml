@@ -21,6 +21,9 @@ jobs:
 
     - run: make
 
+    - name: Run regression tests
+      run: make test
+
     - name: Get version
       id: version
       run: |
