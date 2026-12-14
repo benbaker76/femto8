@@ -1752,14 +1752,6 @@ int _load(lua_State *L)
         }
     }
 
-    if (p8_resolve_relative_path(resolved_path, filename, sizeof(resolved_path), false) < 0) {
-        luaL_error(L, "out of memory");
-    }
-
-    if (p8_resolve_relative_path(resolved_path, filename, sizeof(resolved_path), false) < 0) {
-        luaL_error(L, "out of memory");
-    }
-
     if (access(resolved_path, F_OK) != 0) {
         fprintf(stderr, "load: could not find cart %s\n", filename);
         m_load_result = -1;
