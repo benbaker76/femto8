@@ -84,3 +84,4 @@ unittest:
 .PHONY: clean test unittest
 
 -include $(OBJECTS:.o=.d)
+-include Makefile.$(PLATFORM).post
