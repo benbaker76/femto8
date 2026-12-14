@@ -1106,7 +1106,7 @@ int p8_make_full_path(char *ret, int ret_size, const char *dir_path, const char 
             ret[1] = '.';
             ret[2] = '\0';
         } else {
-            char *slash = strrchr(dir_path, '/');
+            const char *slash = strrchr(dir_path, '/');
             if (!slash)
                 slash = strrchr(dir_path, '\\');
             /* Get the last component (after the last slash, or the whole string if no slash) */
