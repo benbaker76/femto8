@@ -3,6 +3,6 @@
 
 #include <stdint.h>
 
-int write_cart_p8(const char *path, const char *lua_script, const uint8_t *memory);
+int write_cart_p8(const char *path, const char *lua_script, const uint8_t *memory, const uint8_t *label);
 
 #endif

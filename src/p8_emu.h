@@ -102,6 +102,7 @@
 
 #define MEMORY_SIZE (1024 * 64)
 #define CART_MEMORY_SIZE 0x4300
+#define CART_LABEL_SIZE 0x4000  // 128x128 label pixels, one palette index (0-31) per byte
 
 #define MEMORY_PALETTES 0x5f00
 #define MEMORY_CLIPRECT 0x5f20
@@ -249,6 +250,8 @@ extern p8_clock_t m_start_time;
 extern uint8_t *m_memory;
 extern uint8_t *m_cart_memory;
 extern uint8_t *m_temp_cart_memory;
+extern uint8_t *m_cart_label;      // label of the loaded cart, written back by save()
+extern uint8_t *m_temp_cart_label; // label buffer used while loading or cstore()-ing a cart
 extern uint8_t *m_overlay_memory;
 extern uint8_t *m_file_buffer;
 extern uint8_t *m_decompression_buffer;
