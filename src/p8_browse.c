@@ -24,7 +24,7 @@
 #include "p8_dialog.h"
 #include "p8_emu.h"
 #include "p8_lua_helper.h"
-#include "p8_options.h"
+#include "p8_controls_dialog.h"
 #include "p8_overlay_helper.h"
 #include "p8_pause_menu.h"
 #include "strtcpy.h"

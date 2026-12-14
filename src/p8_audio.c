@@ -150,6 +150,9 @@ int m_pcm_buffered = 0;
 int m_pcm_repeat = 0;
 int16_t m_pcm_dampen = 0;
 
+/* Global volume (0-255) applied to the mixed output, set from the options */
+static uint8_t m_global_volume = 0xff;
+
 #ifdef SDL
 SDL_AudioSpec m_audio_spec;
 #endif
@@ -617,6 +620,9 @@ void render_sounds(int16_t *buffer, int total_samples)
             m_pcm_repeat = 0;
             m_pcm_dampen = 0;
         }
+
+        if (m_global_volume != 0xff)
+            buffer[i] = (int16_t)((int32_t)buffer[i] * m_global_volume / 255);
     }
 }
 
@@ -657,4 +663,9 @@ int16_t audio_pcm_app_buffer()
 #else
     return 0;
 #endif
+}
+
+void audio_set_volume(uint8_t volume)
+{
+    m_global_volume = volume;
 }
