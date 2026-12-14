@@ -165,9 +165,6 @@ int p8_init()
     srand((unsigned int)time(NULL));
 
 #ifdef SDL
-    m_memory = (uint8_t *)malloc(MEMORY_SIZE);
-    m_cart_memory = (uint8_t *)malloc(CART_MEMORY_SIZE);
-    m_overlay_memory = (uint8_t *)malloc(MEMORY_SCREEN_SIZE);
     if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO) != 0)
     {
         printf("Error on SDL_Init().\n");
@@ -233,7 +230,7 @@ int p8_init()
     m_lua_script  = (char *)malloc(LUA_SCRIPT_SIZE);
     m_temp_lua_script  = (char *)malloc(LUA_SCRIPT_SIZE);
 
-    if (!m_memory || !m_cart_memory || !m_overlay_memory || !m_file_buffer || !m_decompression_buffer || !m_lua_script || !m_temp_lua_script) {
+    if (!m_memory || !m_cart_memory || !m_temp_cart_memory || !m_overlay_memory || !m_file_buffer || !m_decompression_buffer || !m_lua_script || !m_temp_lua_script) {
         fputs("Out of memory\n", stderr);
         free(m_memory);
         free(m_cart_memory);
