@@ -191,6 +191,45 @@ static inline void draw_line(int x0, int y0, int x1, int y1, int col, int fillp)
 
 static inline void draw_hline(int x0, int y, int x1, int col, int fillp)
 {
+    uint16_t fillp_reg = m_memory[MEMORY_FILLP] | (m_memory[MEMORY_FILLP + 1] << 8);
+    bool fillp_graphics_secondary = (m_memory[MEMORY_FILLP_ATTR] & 4) != 0;
+    if ((col & 0x1000) == 0 && fillp_reg == 0 && !fillp_graphics_secondary && m_memory[MEMORY_RW_MASK] == 0xff) {
+        // Optimized version for common case: no fillp, no rw mask.
+        int cx, cy;
+        camera_get(&cx, &cy);
+        x0 -= cx;
+        y -= cy;
+        x1 -= cx;
+        int cx0, cy0, cx1, cy1;
+        clip_get(&cx0, &cy0, &cx1, &cy1);
+
+        if (y < cy0 || y >= cy1 || y < 0 || y >= P8_HEIGHT) return;
+
+        // Clip rect right edge is exclusive
+        if (x0 < cx0) x0 = cx0;
+        if (x1 > cx1 - 1) x1 = cx1 - 1;
+        if (x0 < 0) x0 = 0;
+        if (x1 > P8_WIDTH - 1) x1 = P8_WIDTH - 1;
+
+        if (x0 > x1) return;  // entirely off-screen after clipping
+
+        int base_screen_offset = gfx_addr_remap(MEMORY_SCREEN);
+        int screen_offset = base_screen_offset + (x0 >> 1) + y * 64;
+        int c = color_get(PALTYPE_DRAW, col);
+        if (!IS_EVEN(x0)) {
+            m_memory[screen_offset] = (c << 4) | (m_memory[screen_offset] & 0xF);
+            x0++;
+            screen_offset += 1;
+        }
+        for (int x=x0;x<=x1-1;x+=2) {
+            m_memory[screen_offset] = (c << 4) | (c & 0xF);
+            screen_offset += 1;
+        }
+        if (IS_EVEN(x1))
+            m_memory[screen_offset] = (m_memory[screen_offset] & 0xF0) | (c & 0xF);
+        return;
+    }
+
     for (int x=x0;x<=x1;x++)
         pixel_set(x, y, col, fillp, DRAWTYPE_GRAPHIC);
 }
@@ -313,7 +352,60 @@ static inline bool point_in_rect(int x, int y, int x0, int y0, int x1, int y1)
 
 static inline void draw_rectfill(int x0, int y0, int x1, int y1, int col, int fillp)
 {
+    uint16_t fillp_reg = m_memory[MEMORY_FILLP] | (m_memory[MEMORY_FILLP + 1] << 8);
+    bool fillp_graphics_secondary = (m_memory[MEMORY_FILLP_ATTR] & 4) != 0;
     bool invert = fillp_invert_enabled(col);
+    if (!invert && (col & 0x1000) == 0 && fillp_reg == 0 && !fillp_graphics_secondary && m_memory[MEMORY_RW_MASK] == 0xff) {
+        // Optimized version for common case: no fillp, no rw mask.
+        int cx, cy;
+        camera_get(&cx, &cy);
+        x0 -= cx;
+        y0 -= cy;
+        x1 -= cx;
+        y1 -= cy;
+        int cx0, cy0, cx1, cy1;
+        clip_get(&cx0, &cy0, &cx1, &cy1);
+
+        // Clip rect right/bottom edges are exclusive
+        if (x0 < cx0) x0 = cx0;
+        if (y0 < cy0) y0 = cy0;
+        if (x1 > cx1 - 1) x1 = cx1 - 1;
+        if (y1 > cy1 - 1) y1 = cy1 - 1;
+        if (x0 < 0) x0 = 0;
+        if (y0 < 0) y0 = 0;
+        if (x1 > P8_WIDTH - 1) x1 = P8_WIDTH - 1;
+        if (y1 > P8_HEIGHT - 1) y1 = P8_HEIGHT - 1;
+
+        if (x0 > x1 || y0 > y1) return;  // entirely off-screen after clipping
+
+        int base_screen_offset = gfx_addr_remap(MEMORY_SCREEN);
+        int c = color_get(PALTYPE_DRAW, col);
+        if (!IS_EVEN(x0)) {
+            int screen_offset = base_screen_offset + (x0 >> 1) + y0 * 64;
+            for(int y=y0;y<=y1;y++) {
+                m_memory[screen_offset] = (c << 4) | (m_memory[screen_offset] & 0xF);
+                screen_offset += 64;
+            }
+            x0++;
+        }
+        if (IS_EVEN(x1)) {
+            int screen_offset = base_screen_offset + (x1 >> 1) + y0 * 64;
+            for(int y=y0;y<=y1;y++) {
+                m_memory[screen_offset] = (m_memory[screen_offset] & 0xF0) | (c & 0xF);
+                screen_offset += 64;
+            }
+            x1--;
+        }
+        for (int x=x0;x<=x1;x+=2) {
+            int screen_offset = base_screen_offset + (x >> 1) + y0 * 64;
+            for(int y=y0;y<=y1;y++) {
+                m_memory[screen_offset] = (c & 0xF) | (c << 4);
+                screen_offset += 64;
+            }
+        }
+        return;
+    }
+
     if (invert) {
         int cx, cy;
         camera_get(&cx, &cy);
@@ -429,6 +521,84 @@ static inline void draw_scaled_sprite(int sx, int sy, int sw, int sh, int dx, in
     if (dw <= 0 || dh <= 0)
         return;
 
+    bool fillp_sprites = (m_memory[MEMORY_FILLP_ATTR] & 2) != 0;
+    if (!fillp_sprites && m_memory[MEMORY_RW_MASK] == 0xff) {
+        int cx, cy;
+        camera_get(&cx, &cy);
+        int fdx = dx - cx;
+        int fdy = dy - cy;
+        int x0, y0, x1, y1;
+        clip_get(&x0, &y0, &x1, &y1);
+        if (fdx >= x0 && fdy >= y0 && fdx + dw <= x1 && fdy + dh <= y1 &&
+            fdx >= 0 && fdy >= 0 && fdx + dw <= P8_WIDTH && fdy + dh <= P8_HEIGHT) {
+            // Optimized version for common case: no fillp, no rw mask, fully on screen
+            int base_sprite_offset = gfx_addr_remap(MEMORY_SPRITES);
+            int base_screen_offset = gfx_addr_remap(MEMORY_SCREEN);
+            // The upscaling loop doesn't bounds-check source pixels, so only
+            // use it when the whole source rectangle is inside the sprite sheet.
+            if (dw > sw && dh > sh && sw > 0 && sh > 0 &&
+                sx >= 0 && sy >= 0 && sx + sw <= P8_WIDTH && sy + sh <= P8_HEIGHT) {
+                int sy0 = 0;
+                for (int y = 0; y < dh;)
+                {
+                    int sx0 = 0;
+                    for (int x = 0; x < dw;)
+                    {
+                        int src_x = sx + (flip_x ? (sw - 1 - sx0) : sx0);
+                        int src_y = sy + (flip_y ? (sh - 1 - sy0) : sy0);
+                        int sprite_offset = base_sprite_offset + (src_x >> 1) + src_y * 64;
+                        uint8_t index = IS_EVEN(src_x) ? m_memory[sprite_offset] & 0xF : m_memory[sprite_offset] >> 4;
+                        uint8_t color = color_get(PALTYPE_DRAW, index);
+
+                        int sx1, sy1;
+                        if ((color & 0xf0) == 0) {
+                            int tx = x, ty = y;
+                            do {
+                                x = tx;
+                                do {
+                                    int screen_offset = base_screen_offset + ((fdx + x) >> 1) + (fdy + ty) * 64;
+                                    m_memory[screen_offset] = IS_EVEN(fdx + x) ? (m_memory[screen_offset] & 0xF0) | (color & 0xF) : (color << 4) | (m_memory[screen_offset] & 0xF);
+                                    sx1 = (++x * sw) / dw;
+                                } while (sx0 == sx1 && x < dw);
+                                sy1 = (++ty * sh) / dh;
+                            } while (sy0 == sy1 && y < dh);
+                        } else {
+                            do {
+                                sx1 = (++x * sw) / dw;
+                            } while (sx0 == sx1 && y < dh);
+                        }
+                        sx0 = sx1;
+                    }
+                    int sy1;
+                    do {
+                        sy1 = (++y * sh) / dh;
+                    } while (sy0 == sy1 && y < dh);
+                    sy0 = sy1;
+                }
+            } else {
+                for (int y = 0; y < dh; y++)
+                {
+                    for (int x = 0; x < dw; x++)
+                    {
+                        int src_x = sx + (flip_x ? (sw - 1 - (x * sw) / dw) : (x * sw) / dw);
+                        int src_y = sy + (flip_y ? (sh - 1 - (y * sh) / dh) : (y * sh) / dh);
+                        if (src_x < 0 || src_x >= P8_WIDTH || src_y < 0 || src_y >= P8_HEIGHT)
+                            continue;
+                        int sprite_offset = base_sprite_offset + (src_x >> 1) + src_y * 64;
+                        uint8_t index = IS_EVEN(src_x) ? m_memory[sprite_offset] & 0xF : m_memory[sprite_offset] >> 4;
+                        uint8_t color = color_get(PALTYPE_DRAW, index);
+
+                        if ((color & 0xf0) == 0) {
+                            int screen_offset = base_screen_offset + ((fdx + x) >> 1) + (fdy + y) * 64;
+                            m_memory[screen_offset] = IS_EVEN(fdx + x) ? (m_memory[screen_offset] & 0xF0) | (color & 0xF) : (color << 4) | (m_memory[screen_offset] & 0xF);
+                        }
+                    }
+                }
+            } 
+            return;
+        }
+    }
+
     for (int y = 0; y < dh; y++)
     {
         for (int x = 0; x < dw; x++)
@@ -446,8 +616,47 @@ static inline void draw_scaled_sprite(int sx, int sy, int sw, int sh, int dx, in
 
 static inline void draw_sprite(int n, int left, int top, bool flip_x, bool flip_y)
 {
+    if (n < 0)
+        return;
     int sx = (n & 0xF) * SPRITE_WIDTH;
     int sy = (n >> 4) * SPRITE_HEIGHT;
+    if (sy >= P8_HEIGHT)
+        return;
+
+    bool fillp_sprites = (m_memory[MEMORY_FILLP_ATTR] & 2) != 0;
+    if (!fillp_sprites && m_memory[MEMORY_RW_MASK] == 0xff) {
+        int cx, cy;
+        camera_get(&cx, &cy);
+        int dx = left - cx;
+        int dy = top - cy;
+        int x0, y0, x1, y1;
+        clip_get(&x0, &y0, &x1, &y1);
+        if (dx >= x0 && dy >= y0 && (dx + SPRITE_WIDTH) <= x1 && (dy + SPRITE_HEIGHT) <= y1 &&
+            dx >= 0 && dy >= 0 && dx + SPRITE_WIDTH <= P8_WIDTH && dy + SPRITE_HEIGHT <= P8_HEIGHT) {
+            // Optimized version for common case: no fillp, no rw mask, fully on screen
+            int base_sprite_offset = gfx_addr_remap(MEMORY_SPRITES);
+            int base_screen_offset = gfx_addr_remap(MEMORY_SCREEN);
+            for (int x = 0; x < SPRITE_WIDTH; x++)
+            {
+                int fx = flip_x ? (SPRITE_WIDTH - x - 1) : x;
+                int fy = flip_y ? (SPRITE_HEIGHT - 1) : 0;
+                bool screen_even = IS_EVEN(dx + fx);
+                int screen_offset = base_screen_offset + ((dx + fx) >> 1) + (dy + fy) * 64;
+                bool sprite_even = IS_EVEN(sx + x);
+                int sprite_offset = base_sprite_offset + ((sx + x) >> 1) + sy * 64;
+                for (int y = 0; y < SPRITE_HEIGHT; y++)
+                {
+                    uint8_t index = sprite_even ? m_memory[sprite_offset] & 0xF : m_memory[sprite_offset] >> 4;
+                    uint8_t color = color_get(PALTYPE_DRAW, index);
+                    if ((color & 0xf0) == 0)
+                        m_memory[screen_offset] = screen_even ? (m_memory[screen_offset] & 0xF0) | (color & 0xF) : (color << 4) | (m_memory[screen_offset] & 0xF);
+                    screen_offset += flip_y ? -64 : 64;
+                    sprite_offset += 64;
+                }
+            }
+            return;
+        }
+    }
 
     for (int y = 0; y < SPRITE_HEIGHT; y++)
     {
