@@ -2194,6 +2194,16 @@ int save(lua_State *L)
         strtcpy(resolved, m_current_cart_file_name, sizeof(resolved));
     }
 
+    /* Relative names resolve into the carts directory: create it as cstore() does */
+    if (filename && strncmp(resolved, DEFAULT_CARTS_PATH "/", strlen(DEFAULT_CARTS_PATH "/")) == 0) {
+        int mret = MKDIR(DEFAULT_CARTS_PATH);
+        if (mret == -1 && errno != EEXIST) {
+            fprintf(stderr, "save: failed to create carts directory: %s\n", strerror(errno));
+            lua_pushboolean(L, 0);
+            return 1;
+        }
+    }
+
     p8_show_io_icon(true);
     int ret = write_cart_p8(resolved, m_lua_script, m_cart_memory, m_cart_label);
     p8_show_io_icon(false);
