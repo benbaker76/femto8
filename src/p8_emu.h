@@ -280,7 +280,6 @@ p8_clock_t p8_clock_delta(p8_clock_t start, p8_clock_t end);
 void p8_close_cartdata(void);
 void p8_delayed_flush_cartdata(void);
 unsigned p8_elapsed_time(void);
-int p8_exec(const char *input, const char **err_type, char *err, int err_size, const char **filename, int *lineno);
 void p8_flip(void);
 void p8_flush_cartdata(void);
 bool p8_get_skip_main_loop_if_no_callbacks(void);
