@@ -69,11 +69,18 @@ $(OBJECTS_LUA): $(BUILD_DIR)/%.o: src/%.c
 
 clean:
 	rm -f $(OBJECTS) $(OBJECTS:.o=.d) $(TARGET)
+	rm -rf $(BUILD_DIR)/unittests
 
 # Run the self-checking carts in tests/regression headlessly
 test: $(TARGET)
 	tests/run_regression.sh $(TARGET)
 
-.PHONY: clean test
+# Build and run the C unit tests in unittests/ (needs CMake and cmocka)
+unittest:
+	cmake -S unittests -B $(BUILD_DIR)/unittests -DCMAKE_BUILD_TYPE=Debug
+	cmake --build $(BUILD_DIR)/unittests
+	cd $(BUILD_DIR)/unittests && ctest --output-on-failure
+
+.PHONY: clean test unittest
 
 -include $(OBJECTS:.o=.d)

@@ -24,6 +24,11 @@ jobs:
     - name: Run regression tests
       run: make test
 
+    - name: Run unit tests
+      run: |
+        sudo apt-get install -y cmake libcmocka-dev
+        make unittest
+
     - name: Get version
       id: version
       run: |
